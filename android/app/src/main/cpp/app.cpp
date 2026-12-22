@@ -361,7 +361,8 @@ JNI(jboolean, setup)(JNIEnv*, jobject, jlong p, jint w, jint h, jint frames, jbo
 JNI(jint, timerState)(JNIEnv*, jobject, jlong p) {
     return (app(p)->timer.supported() ? 1 : 0) | (app(p)->timer.usesQueries() ? 2 : 0);
 }
-JNI(jint, discardedTimings)(JNIEnv*, jobject, jlong p) { return app(p)->timer.discarded(); }
+JNI(jint, flaggedTimings)(JNIEnv*, jobject, jlong p) { return app(p)->timer.flagged(); }
+JNI(void, useFences)(JNIEnv*, jobject, jlong p, jboolean fences) { app(p)->timer.useFences(fences); }
 JNI(jint, videoTexture)(JNIEnv*, jobject, jlong p) { return jint(app(p)->external); }
 JNI(void, copyVideo)(JNIEnv* env, jobject, jlong p, jint slot, jfloatArray matrix) {
     float m[16];

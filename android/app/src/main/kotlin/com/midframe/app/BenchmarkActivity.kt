@@ -12,10 +12,10 @@ import kotlin.concurrent.thread
 class BenchmarkActivity : Activity() {
     private companion object {
         val SIZES = listOf(540, 720, 1080)
-        const val PARTS = 4        // stretches of the video, so more than one moment is measured
+        const val PARTS = 3        // stretches of the video, so more than one moment is measured
         const val FRAMES = 16      // decoded frames kept per stretch, played back and forth
-        const val WARMUP = 40      // pairs not counted while the clock ramps up
-        const val PAIRS = 200      // pairs counted per stretch
+        const val WARMUP = 30      // pairs not counted while the clock ramps up
+        const val PAIRS = 60       // pairs counted per stretch
         val ORDER = listOf("copy", "hud", "down", "search coarse", "median coarse", "search fine", "median fine", "stats", "warp")
     }
 
@@ -67,6 +67,7 @@ class BenchmarkActivity : Activity() {
                 })
             }
             val whole = mutableListOf<Float>()
+            val fenced = mutableListOf<Float>()
             val copies = mutableListOf<Float>()
             val passes = mutableMapOf<String, MutableList<Float>>()
             var wallNs = 0L
@@ -100,16 +101,22 @@ class BenchmarkActivity : Activity() {
                         else whole += values.toList()
                     }
                 }
+                // The same work timed from the CPU side, as a check on the timers.
+                Native.useFences(gl, true)
+                repeat(PAIRS) { pair(false) }
+                Native.timings(gl)["engine"]?.let { fenced += it.toList() }
+                Native.useFences(gl, forceFences)
             }
             val lines = StringBuilder("\n${w}x$h, full speed, GPU ms    median     p95\n")
             fun row(name: String, v: List<Float>) { lines.append("  %-26s %7.3f %7.3f\n".format(name, v.median(), v.percentile(0.95))) }
             row("ONE GENERATED FRAME", whole)
+            row("same, timed with fences", fenced)
             row("video copy (separate)", copies)
             lines.append("  passes, from a separate run:\n")
             for (name in ORDER) passes[name]?.let { row("  $name", it) }
             lines.append("  sum of pass medians        %7.3f\n".format(passes.values.map { it.median() }.sum()))
-            lines.append("  wall time per frame        %7.3f   (%d frames, %d timings discarded)".format(
-                wallNs / 1e6 / (PARTS * PAIRS), whole.size, Native.discardedTimings(gl)))
+            lines.append("  wall time per frame        %7.3f   (%d frames, %d flagged by driver)".format(
+                wallNs / 1e6 / (PARTS * PAIRS), whole.size, Native.flaggedTimings(gl)))
             report(out, lines.toString())
         } finally {
             decoder.close()

@@ -26,12 +26,18 @@ public:
         if (supported_) getQueryiv(GL_TIME_ELAPSED_EXT, GL_QUERY_COUNTER_BITS_EXT, &bits);
         supported_ = supported_ && bits > 0;
         queries_ = supported_ && !forceFences;
+        flagged_ = 0;
         GLint unused;
         if (supported_) glGetIntegerv(GL_GPU_DISJOINT_EXT, &unused);  // reading it clears it
     }
     bool supported() const { return supported_; }
     bool usesQueries() const { return queries_; }
-    int discarded() const { return discarded_; }
+    // Switches between timers and fences. Only when nothing is being timed.
+    void useFences(bool fences) {
+        collect(true);
+        queries_ = supported_ && !fences;
+    }
+    int flagged() const { return flagged_; }
 
     void begin(const std::string& name) {
         end();
@@ -88,18 +94,12 @@ public:
                 free_.push_back(s.query);
             }
             pending_.pop_front();
-            // The clock changed under us (power state, for example): the numbers are junk.
+            // The driver warns that timings may be off, usually because the clock
+            // changed. Counted and reported rather than hidden.
             GLint disjoint = 0;
             glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
-            if (disjoint) {
-                skip_ = pending_.size() + 1;
-            }
-            if (skip_ > 0) {
-                skip_--;
-                discarded_++;
-            } else {
-                store(sums);
-            }
+            if (disjoint) flagged_++;
+            store(sums);
         }
     }
     std::map<std::string, std::vector<float>> take() {
@@ -129,6 +129,5 @@ private:
     std::vector<GLuint> free_;
     std::map<std::string, float> sums_;
     std::map<std::string, std::vector<float>> samples_;
-    size_t skip_ = 0;
-    int discarded_ = 0;
+    int flagged_ = 0;
 };

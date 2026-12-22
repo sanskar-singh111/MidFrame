@@ -17,7 +17,10 @@ object Native {
 
     /** Bit 0: the phone has GPU timers. Bit 1: they are in use. */
     external fun timerState(handle: Long): Int
-    external fun discardedTimings(handle: Long): Int
+
+    /** Frames whose GPU timer values the driver marked as possibly wrong. */
+    external fun flaggedTimings(handle: Long): Int
+    external fun useFences(handle: Long, fences: Boolean)
     external fun videoTexture(handle: Long): Int
     external fun copyVideo(handle: Long, slot: Int, matrix: FloatArray)
     external fun process(handle: Long, slot: Int, generate: Boolean, perPass: Boolean)
