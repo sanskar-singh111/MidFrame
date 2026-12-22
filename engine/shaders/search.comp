@@ -1,0 +1,110 @@
+#version 310 es
+// Motion search. For every 4x4 block of the frame we want to create, find the
+// vector v that makes  A(x - t*v)  and  B(x + (1-t)*v)  look the same.
+// Searching from the new frame's point of view leaves no holes to fill.
+precision highp float;
+precision highp int;
+precision mediump sampler2D;
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D uA;
+layout(binding = 1) uniform sampler2D uB;
+layout(binding = 2) uniform highp sampler2D uCoarse;  // result of the coarser level
+layout(binding = 3) uniform highp sampler2D uPast;    // same level, previous frame pair
+layout(rgba16f, binding = 0) writeonly uniform highp image2D uOut;
+layout(location = 0) uniform float uT;
+layout(location = 1) uniform int uCoarsest;
+layout(location = 2) uniform int uRadius;
+layout(location = 3) uniform int uFinest;
+layout(location = 4) uniform float uSmooth;
+layout(location = 5) uniform float uZeroBias;
+layout(location = 6) uniform int uHasPast;
+
+vec2 gCentre;   // block centre, level pixels
+vec2 gInv;      // 1 / level size
+vec2 gExpect;   // what the neighbourhood is doing
+float gVisible; // share of the last window that was not HUD
+
+const float NO_EVIDENCE = 0.03;
+
+float inside(vec2 p) {
+    vec2 u = p * gInv;
+    return all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0))) ? 1.0 : 0.0;
+}
+
+float cost(vec2 v) {
+    float sum = 0.0, weight = 0.0;
+    vec2 oa = gCentre - uT * v, ob = gCentre + (1.0 - uT) * v;
+    // 8x8 window in a checkerboard: 32 samples.
+    for (int y = 0; y < 8; y++) {
+        for (int x = 0; x < 4; x++) {
+            vec2 o = vec2(float(2 * x + (y & 1)) - 3.5, float(y) - 3.5);
+            vec4 a = textureLod(uA, (oa + o) * gInv, 0.0);
+            vec4 b = textureLod(uB, (ob + o) * gInv, 0.0);
+            float w = max((1.0 - a.a) * (1.0 - b.a), 0.0);
+            w *= inside(oa + o) * inside(ob + o);
+            sum += w * dot(abs(a.rgb - b.rgb), vec3(0.30, 0.45, 0.25));
+            weight += w;
+        }
+    }
+    gVisible = weight / 32.0;
+    // Samples under the HUD or outside the picture prove nothing. They count as
+    // a mediocre match, so blocks with little evidence follow their neighbours.
+    float c = (sum + NO_EVIDENCE * (32.0 - weight)) / 32.0;
+    c += uSmooth * min(length(v - gExpect), 16.0);
+    if (dot(v, v) > 0.01) c += uZeroBias;
+    return c;
+}
+
+vec2 best;
+float bestCost;
+void tryVec(vec2 v) {
+    float c = cost(v);
+    if (c < bestCost) { bestCost = c; best = v; }
+}
+
+void main() {
+    ivec2 grid = imageSize(uOut);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= grid.x || p.y >= grid.y) return;
+
+    gInv = 1.0 / vec2(textureSize(uA, 0));
+    gCentre = (vec2(p) + 0.5) * 4.0;
+    gExpect = vec2(0.0);
+    ivec2 cg = textureSize(uCoarse, 0) - 1;
+    ivec2 parent = p / 2;
+    if (uCoarsest == 0) gExpect = 2.0 * texelFetch(uCoarse, clamp(parent, ivec2(0), cg), 0).xy;
+
+    best = vec2(0.0);
+    bestCost = cost(vec2(0.0));
+    float visible = gVisible;
+
+    if (uHasPast == 1) tryVec(texelFetch(uPast, p, 0).xy);
+    if (uCoarsest == 1) {
+        for (int y = -uRadius; y <= uRadius; y++)
+            for (int x = -uRadius; x <= uRadius; x++)
+                if (x != 0 || y != 0) tryVec(vec2(x, y));
+    } else {
+        tryVec(gExpect);
+        // The neighbours on the side of the parent this block sits in.
+        ivec2 side = ivec2((p.x & 1) == 0 ? -1 : 1, (p.y & 1) == 0 ? -1 : 1);
+        tryVec(2.0 * texelFetch(uCoarse, clamp(parent + ivec2(side.x, 0), ivec2(0), cg), 0).xy);
+        tryVec(2.0 * texelFetch(uCoarse, clamp(parent + ivec2(0, side.y), ivec2(0), cg), 0).xy);
+        tryVec(2.0 * texelFetch(uCoarse, clamp(parent + side, ivec2(0), cg), 0).xy);
+        tryVec(2.0 * texelFetch(uCoarse, clamp(parent - ivec2(side.x, 0), ivec2(0), cg), 0).xy);
+        tryVec(2.0 * texelFetch(uCoarse, clamp(parent - ivec2(0, side.y), ivec2(0), cg), 0).xy);
+    }
+
+    float stepSize = 1.0;
+    int rounds = uFinest == 1 ? 3 : 2;
+    for (int r = 0; r < rounds; r++) {
+        vec2 c = best;
+        tryVec(c + vec2(stepSize, 0.0));
+        tryVec(c - vec2(stepSize, 0.0));
+        tryVec(c + vec2(0.0, stepSize));
+        tryVec(c - vec2(0.0, stepSize));
+        stepSize *= 0.5;
+    }
+    // Nothing but HUD here: follow the surroundings, the warp keeps HUD still.
+    if (visible < 0.05) best = gExpect;
+    imageStore(uOut, p, vec4(best, bestCost, visible));
+}

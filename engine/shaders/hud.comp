@@ -1,0 +1,47 @@
+#version 310 es
+// HUD detector. A pixel that has detail and stays identical while frames keep
+// changing is treated as HUD (buttons, minimap, ammo count). The score builds
+// up over several frames and drops to zero the moment the pixel changes.
+precision highp float;
+precision highp int;
+precision mediump sampler2D;
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D uPrev;
+layout(binding = 1) uniform sampler2D uCurr;
+layout(binding = 2) uniform sampler2D uHudPrev;
+layout(rgba8, binding = 0) writeonly uniform mediump image2D uOut;
+
+const float SAME = 3.0 / 255.0;
+const float DETAIL = 20.0 / 255.0;
+
+void main() {
+    ivec2 size = textureSize(uCurr, 0);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y) return;
+
+    vec3 c = texelFetch(uCurr, p, 0).rgb;
+    vec3 lo = c, hi = c;
+    vec3 d = abs(c - texelFetch(uPrev, p, 0).rgb);
+    float change = max(d.r, max(d.g, d.b));
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec3 n = texelFetch(uCurr, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0).rgb;
+            lo = min(lo, n);
+            hi = max(hi, n);
+        }
+    }
+    vec3 range = hi - lo;
+    bool still = change < SAME;
+    bool detail = max(range.r, max(range.g, range.b)) > DETAIL;
+    // Flat parts of a button have no detail of their own, so they inherit the
+    // score from HUD pixels close by. It fades with distance to stay local.
+    float prev = texelFetch(uHudPrev, p, 0).r;
+    float near = 0.0;
+    for (int i = 0; i < 8; i++) {
+        ivec2 o = ivec2(i < 3 ? -1 : i < 5 ? 0 : 1, i < 3 ? i - 1 : i == 3 ? -1 : i == 4 ? 1 : i - 6);
+        near = max(near, texelFetch(uHudPrev, clamp(p + 3 * o, ivec2(0), size - 1), 0).r);
+    }
+    float score = detail ? min(prev + 0.125, 1.0) : max(prev, near - 0.06);
+    if (!still) score = 0.0;
+    imageStore(uOut, p, vec4(score, 0.0, 0.0, 1.0));
+}

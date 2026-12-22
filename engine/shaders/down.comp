@@ -1,0 +1,29 @@
+#version 310 es
+// Halves the image. RGB is colour, alpha is the HUD score of that area.
+precision highp float;
+precision highp int;
+precision mediump sampler2D;
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D uSrc;
+layout(binding = 1) uniform sampler2D uHud;
+layout(rgba8, binding = 0) writeonly uniform mediump image2D uOut;
+layout(location = 0) uniform int uFirst;  // 1: full-size frame with HUD scores, 2: without, 0: a level
+
+void main() {
+    ivec2 size = imageSize(uOut);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y) return;
+    vec2 uv = (vec2(p) + 0.5) / vec2(size);
+    // Four bilinear taps cover a 4x4 source area and stop fine texture from
+    // shimmering between levels.
+    vec2 o = 0.5 / vec2(textureSize(uSrc, 0));
+    vec4 s = vec4(0.0);
+    float hud = 0.0;
+    for (int i = 0; i < 4; i++) {
+        vec2 q = uv + o * vec2((i & 1) == 0 ? -1.0 : 1.0, (i & 2) == 0 ? -1.0 : 1.0);
+        s += textureLod(uSrc, q, 0.0);
+        if (uFirst == 1) hud += smoothstep(0.4, 0.9, textureLod(uHud, q, 0.0).r);
+    }
+    s *= 0.25;
+    imageStore(uOut, p, vec4(s.rgb, uFirst == 0 ? s.a : hud * 0.25));
+}

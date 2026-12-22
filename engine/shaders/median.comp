@@ -1,0 +1,28 @@
+#version 310 es
+// Vector median: replaces a block's motion with the neighbour that agrees best
+// with the others. Removes lone wrong matches, keeps object borders.
+precision highp float;
+precision highp int;
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform highp sampler2D uIn;
+layout(rgba16f, binding = 0) writeonly uniform highp image2D uOut;
+
+void main() {
+    ivec2 grid = imageSize(uOut);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= grid.x || p.y >= grid.y) return;
+    vec4 v[9];
+    int n = 0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            v[n++] = texelFetch(uIn, clamp(p + ivec2(x, y), ivec2(0), grid - 1), 0);
+    int bestI = 4;
+    float bestSum = 1e9;
+    for (int i = 0; i < 9; i++) {
+        float s = 0.0;
+        for (int j = 0; j < 9; j++) s += distance(v[i].xy, v[j].xy);
+        if (i == 4) s *= 0.8;  // prefer the block's own vector
+        if (s < bestSum) { bestSum = s; bestI = i; }
+    }
+    imageStore(uOut, p, vec4(v[bestI].xy, v[4].zw));
+}

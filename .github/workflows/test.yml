@@ -1,0 +1,11 @@
+name: test
+on: [push, pull_request]
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake g++ libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri
+      - run: pip install --break-system-packages -r requirements.txt
+      - run: cmake -S . -B build && cmake --build build
+      - run: python3 bench/evaluate.py --check

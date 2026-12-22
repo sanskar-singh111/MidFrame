@@ -1,0 +1,229 @@
+#version 310 es
+// Game-like test scene with exact timing, so the true in-between frame is known.
+// A street of textured blocks, moving characters and a HUD drawn on top.
+precision highp float;
+precision highp int;
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba8, binding = 0) writeonly uniform highp image2D uOut;
+layout(location = 0) uniform float uTime;   // seconds
+layout(location = 1) uniform int uScene;    // 0 run, 1 flick, 2 fight, 3 cut, 4 start
+layout(location = 2) uniform int uHudOn;
+
+float hash(vec2 p) {
+    uvec2 q = uvec2(ivec2(floor(p)) + 32768);
+    uint h = q.x * 374761393u + q.y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return float((h ^ (h >> 16)) & 0xffffu) / 65535.0;
+}
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+// Noise that fades out detail smaller than a pixel, like mipmaps do.
+float fbm(vec2 p, float footprint) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 6; i++) {
+        float keep = clamp(1.5 - 2.0 * footprint, 0.0, 1.0);
+        s += a * mix(0.5, noise(p), keep);
+        p = p * 2.03 + 17.1;
+        footprint *= 2.03;
+        a *= 0.5;
+    }
+    return s;
+}
+
+vec2 boxHit(vec3 ro, vec3 rd, vec3 c, vec3 h, out vec3 n) {
+    vec3 m = 1.0 / rd, k = abs(m) * h, o = ro - c;
+    vec3 t1 = -m * o - k, t2 = -m * o + k;
+    float tn = max(max(t1.x, t1.y), t1.z), tf = min(min(t2.x, t2.y), t2.z);
+    n = -sign(rd) * step(t1.yzx, t1.xyz) * step(t1.zxy, t1.xyz);
+    return (tn > tf || tf < 0.0) ? vec2(-1.0) : vec2(tn, tf);
+}
+float sphereHit(vec3 ro, vec3 rd, vec3 c, float r) {
+    vec3 o = ro - c;
+    float b = dot(o, rd), h = b * b - dot(o, o) + r * r;
+    return h < 0.0 ? -1.0 : -b - sqrt(h);
+}
+
+void camera(out vec3 ro, out float yaw, out float pitch) {
+    float t = uTime;
+    ro = vec3(0.0, 1.7, 0.0);
+    yaw = 0.0;
+    pitch = -0.03;
+    if (uScene == 0) {          // sprinting with head bob and slow turning
+        ro += vec3(0.25 * sin(t * 2.2), 0.06 * sin(t * 13.0), 6.5 * t);
+        yaw = 0.25 * sin(t * 1.7);
+        pitch += 0.012 * sin(t * 13.0 + 1.0);
+    } else if (uScene == 1) {   // fast aim flicks left and right
+        ro.z = 4.0;
+        yaw = 0.9 * sin(t * 5.0);
+        pitch += 0.12 * sin(t * 3.1);
+    } else if (uScene == 2) {   // strafing with recoil while targets run past
+        ro += vec3(1.2 * sin(t * 2.5), 0.0, 6.0);
+        yaw = 0.10 * sin(t * 1.3);
+        pitch += 0.015 * abs(sin(t * 31.0));
+    } else if (uScene == 4) {   // standing still, then a sudden turn
+        ro.z = 4.0;
+        yaw = 0.9 * sin(max(t - 0.25, 0.0) * 5.0);
+    } else {                    // hard cut between two places every 0.25 s
+        float s = floor(t * 4.0);
+        ro += vec3(0.0, 2.0 * mod(s, 2.0), 9.0 * s + 2.0 * t);
+        yaw = mod(s, 2.0) * 1.3 - 0.5;
+    }
+}
+
+vec3 shade(vec2 frag, vec2 res) {
+    vec3 ro;
+    float yaw, pitch;
+    camera(ro, yaw, pitch);
+    vec2 q = (2.0 * frag - res) / res.y;
+    vec3 rd = normalize(vec3(q.x, -q.y, 1.45));
+    float cp = cos(pitch), sp = sin(pitch), cy = cos(yaw), sy = sin(yaw);
+    rd = vec3(rd.x, cp * rd.y + sp * rd.z, cp * rd.z - sp * rd.y);
+    rd = vec3(cy * rd.x + sy * rd.z, rd.y, cy * rd.z - sy * rd.x);
+    float px = 1.4 / res.y;
+
+    vec3 sky = mix(vec3(0.74, 0.80, 0.86), vec3(0.30, 0.48, 0.72), clamp(rd.y * 1.8, 0.0, 1.0));
+    float cl = fbm(rd.xz / max(rd.y + 0.12, 0.05) * 0.9, 0.02);
+    vec3 col = mix(sky, vec3(0.95), smoothstep(0.52, 0.75, cl) * smoothstep(0.0, 0.2, rd.y));
+    float best = 1e6;
+    vec3 sun = normalize(vec3(0.5, 0.8, -0.35));
+
+    float tg = -ro.y / rd.y;
+    if (tg > 0.0 && tg < 200.0) {
+        best = tg;
+        vec3 p = ro + rd * tg;
+        float fp = tg * px / max(-rd.y, 0.05);
+        float g = fbm(p.xz * 3.0, 3.0 * fp);
+        col = abs(p.x) < 3.0 ? vec3(0.30, 0.30, 0.31) * (0.65 + 0.7 * g)
+                             : mix(vec3(0.28, 0.33, 0.16), vec3(0.45, 0.40, 0.26), g) * (0.6 + 0.8 * g);
+        float line = step(abs(p.x), 0.09) * step(fract(p.z * 0.25), 0.55);
+        col = mix(col, vec3(0.86, 0.84, 0.75), line * clamp(1.0 - fp * 4.0, 0.0, 1.0));
+    }
+    // Buildings and crates on both sides, only the cells near the camera.
+    float base = floor(ro.z / 7.0);
+    for (int i = -3; i < 11; i++) {
+        for (int s = 0; s < 3; s++) {
+            float id = base + float(i);
+            float r = hash(vec2(id, float(s) * 7.0 + 3.0));
+            vec3 h, c;
+            if (s < 2) {
+                h = vec3(2.2, 2.0 + 3.0 * r, 2.4);
+                c = vec3(s == 0 ? -6.5 - r : 6.5 + r, h.y, id * 7.0 + 3.0);
+            } else {
+                h = vec3(0.5, 0.5, 0.5);
+                c = vec3(r > 0.5 ? 2.6 : -2.6, 0.5, id * 7.0 + 6.0 * r);
+            }
+            vec3 n;
+            vec2 th = boxHit(ro, rd, c, h, n);
+            if (th.x > 0.0 && th.x < best) {
+                best = th.x;
+                vec3 p = ro + rd * th.x - c;
+                vec2 uv = abs(n.x) > 0.5 ? p.zy : abs(n.y) > 0.5 ? p.xz : p.xy;
+                float fp = th.x * px / max(abs(dot(n, rd)), 0.08);
+                float g = fbm(uv * 5.0 + r * 40.0, 5.0 * fp);
+                vec3 paint = 0.35 + 0.4 * vec3(hash(vec2(id, 1.0 + float(s))), hash(vec2(id, 5.0 + float(s))), hash(vec2(id, 9.0 + float(s))));
+                col = (s < 2 ? paint : vec3(0.50, 0.36, 0.20)) * (0.55 + 0.9 * g);
+                if (s < 2 && abs(n.y) < 0.5) {  // windows
+                    vec2 w = fract(uv * vec2(0.62, 0.55) + 0.5);
+                    vec2 e = smoothstep(vec2(0.24), vec2(0.26) + fp, w) * smoothstep(vec2(0.24), vec2(0.26) + fp, 1.0 - w);
+                    col = mix(col, vec3(0.10, 0.14, 0.19) + 0.25 * g * g, e.x * e.y);
+                } else if (s == 2) {            // planks
+                    vec2 w = abs(fract(uv * 4.0) - 0.5);
+                    col *= 1.0 - 0.45 * smoothstep(0.42, 0.48, w.y) * clamp(1.0 - fp * 20.0, 0.0, 1.0);
+                }
+                col *= 0.45 + 0.65 * max(dot(n, sun), 0.0);
+            }
+        }
+    }
+    // Running characters: body, head and two swinging legs.
+    if (uScene != 3) {
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float speed = uScene == 2 ? 5.0 + fi : 1.2;
+            float phase = uTime * speed + fi * 1.7;
+            float x = 3.2 * sin(phase * 0.6 + fi);
+            vec3 c = vec3(x, 1.1, ro.z + 5.0 + fi * 2.2);
+            vec3 suit = i == 0 ? vec3(0.62, 0.16, 0.12) : i == 1 ? vec3(0.15, 0.25, 0.42)
+                      : i == 2 ? vec3(0.62, 0.55, 0.22) : vec3(0.20, 0.36, 0.22);
+            for (int k = 0; k < 4; k++) {
+                float swing = 0.28 * sin(uTime * 14.0 + fi) * (k == 1 ? 1.0 : -1.0);
+                vec3 n, h = k == 0 ? vec3(0.26, 0.36, 0.15) : vec3(0.09, 0.38, 0.10);
+                vec3 o = k == 0 ? vec3(0.0, 0.12, 0.0) : k == 3 ? vec3(0.42, 0.18, -0.15)
+                       : vec3((k == 1 ? 0.13 : -0.13) + swing * 0.6, -0.68, swing);
+                if (k == 3) h = vec3(0.30, 0.035, 0.035);
+                vec2 th = boxHit(ro, rd, c + o, h, n);
+                if (th.x > 0.0 && th.x < best) {
+                    best = th.x;
+                    vec3 p = ro + rd * th.x - c;
+                    float g = fbm((abs(n.x) > 0.5 ? p.zy : p.xy) * 14.0, 14.0 * th.x * px);
+                    col = (k == 3 ? vec3(0.12) : k == 0 ? suit : suit * 0.6) * (0.5 + g) * (0.55 + 0.6 * max(dot(n, sun), 0.0));
+                }
+            }
+            float ts = sphereHit(ro, rd, c + vec3(0.0, 0.66, 0.0), 0.17);
+            if (ts > 0.0 && ts < best) {
+                best = ts;
+                vec3 n = normalize(ro + rd * ts - c - vec3(0.0, 0.66, 0.0));
+                col = vec3(0.72, 0.54, 0.42) * (0.5 + 0.6 * max(dot(n, sun), 0.0));
+            }
+        }
+    }
+    return mix(col, sky, best > 1e5 ? 0.0 : 1.0 - exp(-best * 0.012));
+}
+
+float segBox(vec2 p, vec2 c, vec2 h) { vec2 d = abs(p - c) - h; return max(d.x, d.y); }
+
+vec4 hud(vec2 p, vec2 res) {
+    vec4 o = vec4(0.0);
+    float u = res.y / 720.0;
+    p /= u;
+    vec2 r = res / u;
+    // Minimap: grid with a marker.
+    if (segBox(p, vec2(r.x - 110.0, 100.0), vec2(80.0)) < 0.0) {
+        vec2 g = abs(fract(p / 26.0) - 0.5);
+        float road = smoothstep(9.0, 6.0, abs(p.x - r.x + 110.0 + 0.6 * (p.y - 100.0)));
+        o = vec4(mix(vec3(0.23, 0.30, 0.22), vec3(0.62, 0.60, 0.52), road) + step(0.46, max(g.x, g.y)) * 0.12, 1.0);
+        if (length(p - vec2(r.x - 110.0, 100.0)) < 6.0) o = vec4(0.95, 0.80, 0.15, 1.0);
+    }
+    // Crosshair.
+    vec2 d = abs(p - floor(r * 0.5));
+    if ((d.x < 1.0 && d.y > 6.0 && d.y < 16.0) || (d.y < 1.0 && d.x > 6.0 && d.x < 16.0)) o = vec4(1.0);
+    // Health bar and round buttons with rings.
+    float hb = segBox(p, vec2(r.x * 0.5, r.y - 36.0), vec2(170.0, 8.0));
+    if (hb < 2.0) o = vec4(vec3(0.08), 1.0);
+    if (hb < 0.0 && p.x < r.x * 0.5 + 90.0) o = vec4(0.93, 0.93, 0.90, 1.0);
+    vec2 bt[5] = vec2[5](vec2(150.0, r.y - 150.0), vec2(r.x - 130.0, r.y - 150.0), vec2(r.x - 250.0, r.y - 90.0),
+                         vec2(r.x - 60.0, r.y - 260.0), vec2(80.0, 300.0));
+    for (int i = 0; i < 5; i++) {
+        float R = i == 0 ? 78.0 : i == 1 ? 46.0 : 32.0;
+        float l = length(p - bt[i]);
+        if (abs(l - R) < 2.0) o = vec4(0.95, 0.95, 0.95, 1.0);
+        else if (l < R * 0.32) o = vec4(0.90, 0.90, 0.88, 1.0);
+        else if (l < R && o.a == 0.0) o = vec4(0.05, 0.05, 0.05, 0.25);  // see-through
+    }
+    // Rows of small glyph-like marks (kill feed, ammo).
+    vec2 tl = p - vec2(40.0, 40.0);
+    if (tl.x > 0.0 && tl.y > 0.0 && tl.x < 230.0 && tl.y < 72.0 && mod(tl.y, 24.0) < 15.0) {
+        vec2 c = floor(tl / vec2(3.0));
+        if (mod(tl.x, 15.0) < 11.0 && hash(c + 5.0) > 0.45) o = vec4(0.97, 0.95, 0.85, 1.0);
+    }
+    return o;
+}
+
+void main() {
+    ivec2 size = imageSize(uOut);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y) return;
+    vec2 res = vec2(size);
+    vec3 c = vec3(0.0);
+    vec2 spp[4] = vec2[4](vec2(0.375, 0.125), vec2(0.875, 0.375), vec2(0.125, 0.625), vec2(0.625, 0.875));
+    for (int i = 0; i < 4; i++) c += shade(vec2(p) + spp[i], res);
+    c = sqrt(clamp(c * 0.25, 0.0, 1.0));  // simple gamma
+    if (uHudOn == 1) {
+        vec4 h = hud(vec2(p) + 0.5, res);
+        c = mix(c, h.rgb, h.a);
+    }
+    imageStore(uOut, p, vec4(c, 1.0));
+}
