@@ -28,6 +28,14 @@ fun openTrack(context: Context, uri: Uri, kind: String): Pair<MediaExtractor, Me
     return null
 }
 
+private fun MediaFormat.isTurned() = containsKey(MediaFormat.KEY_ROTATION) && getInteger(MediaFormat.KEY_ROTATION) % 180 != 0
+
+fun isWide(context: Context, uri: Uri): Boolean {
+    val (extractor, format) = openTrack(context, uri, "video/") ?: return false
+    extractor.release()
+    return (format.getInteger(MediaFormat.KEY_WIDTH) > format.getInteger(MediaFormat.KEY_HEIGHT)) != format.isTurned()
+}
+
 /** Length of the longest track: sound and picture must loop at the same moment. */
 fun loopLengthUs(context: Context, uri: Uri): Long = listOf("video/", "audio/").maxOf { kind ->
     openTrack(context, uri, kind)?.let { (extractor, format) ->
@@ -63,7 +71,7 @@ class VideoDecoder(context: Context, uri: Uri, texture: Int, private val loopUs:
         val (ex, format) = openTrack(context, uri, "video/") ?: error("this file has no video track")
         extractor = ex
         mime = format.getString(MediaFormat.KEY_MIME)!!
-        val turned = format.containsKey(MediaFormat.KEY_ROTATION) && format.getInteger(MediaFormat.KEY_ROTATION) % 180 != 0
+        val turned = format.isTurned()
         val w = format.getInteger(MediaFormat.KEY_WIDTH)
         val h = format.getInteger(MediaFormat.KEY_HEIGHT)
         width = if (turned) h else w

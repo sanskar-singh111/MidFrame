@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
- * Plays a video with a generated frame between every two real ones. Each frame
+ * Plays a video over and over with a generated frame between every two real ones. Each frame
  * gets a display refresh to appear on; the sound decides the time and the
  * system's own timestamps tell whether the frame made it.
  */
@@ -20,7 +20,6 @@ class Player(
     private val surface: Surface,
     private val vsync: Vsync,
     private val shortSide: Int,
-    private val loop: Boolean,
     private val onEnd: (String?) -> Unit,
 ) : Thread("player") {
     @Volatile var generate = true
@@ -71,10 +70,10 @@ class Player(
         try {
             check(Native.setWindow(gl, surface)) { Native.error(gl) }
             val loopUs = loopLengthUs(context, uri)
-            decoder = VideoDecoder(context, uri, Native.videoTexture(gl), if (loop) loopUs else 0)
+            decoder = VideoDecoder(context, uri, Native.videoTexture(gl), loopUs)
             val (w, h) = decoder.sizeFor(shortSide)
             check(Native.setup(gl, w, h, 2, false)) { Native.error(gl) }
-            audio = AudioPlayer.open(context, uri, if (loop) loopUs else 0)
+            audio = AudioPlayer.open(context, uri, loopUs)
             info = "${decoder.width}x${decoder.height} video, engine ${w}x$h" +
                 (if (audio == null) ", no sound" else "") +
                 (if (Native.timerState(gl) == 3) "" else ", no GPU timers: using fences") +
@@ -112,15 +111,28 @@ class Player(
         var lastPtsNs = -1L
         var pushed = false  // the engine holds the previous frame
         while (!stopped) {
+            // Too slow for this phone: let whole frames go rather than fall behind the sound.
+            if (lastPtsNs >= 0 && System.nanoTime() - (ptsNs + offsetNs) > 50_000_000) {
+                synchronized(this) { current.dropped++ }
+                pushed = false
+                lastPtsNs = ptsNs
+                ptsNs = decoder.next(matrix)
+                if (ptsNs < 0) break
+                audio?.offsetNs()?.let { offsetNs = it }
+                continue
+            }
             Native.copyVideo(gl, slot, matrix)
             val half = if (lastPtsNs < 0) 0L else (ptsNs - lastPtsNs) / 2
             // A frame in between needs a refresh of its own.
             val room = half > 0.9 * vsync.periodNs && half < 100_000_000
             val on = generate
             if (on) {
-                val make = pushed && room
+                val idealNs = lastPtsNs + half + offsetNs
+                val wanted = pushed && room
+                val make = wanted && System.nanoTime() < idealNs
+                if (wanted && !make) synchronized(this) { current.dropped++ }
                 Native.process(gl, slot, make, false)
-                if (make) show(gl, -1, lastPtsNs + half + offsetNs, half)
+                if (make) show(gl, -1, idealNs, half)
             }
             pushed = on
             show(gl, slot, ptsNs + offsetNs, if (on && room) half else 2 * half)
