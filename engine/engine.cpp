@@ -91,7 +91,8 @@ void Engine::bindTexture(int unit, GLuint tex) {
 
 void Engine::barrier() {
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT |
-                    GL_SHADER_STORAGE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
+                    GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT |
+                    GL_FRAMEBUFFER_BARRIER_BIT);
 }
 
 bool Engine::init(const ShaderLoader& load, const Config& cfg) {
@@ -104,7 +105,7 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
     }
     if (!(pHud_ = compile(load, "hud.comp")) || !(pDown_ = compile(load, "down.comp")) ||
         !(pSearch_ = compile(load, "search.comp")) || !(pMedian_ = compile(load, "median.comp")) ||
-        !(pStats_ = compile(load, "stats.comp")) || !(pWarp_ = compile(load, "warp.comp"))) {
+        !(pWarp_ = compile(load, "warp.comp"))) {
         destroy();
         return false;
     }
@@ -118,10 +119,10 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
         levels_.push_back({w, h});
     }
     for (int i = 0; i < 2; i++) {
-        color_[i] = makeTexture(cfg.width, cfg.height, GL_RGBA8, GL_LINEAR);
+        copies_[i] = color_[i] = cfg.copyInput ? makeTexture(cfg.width, cfg.height, GL_RGBA8, GL_LINEAR) : 0;
         hud_[i] = makeTexture(cfg.width, cfg.height, GL_RGBA8, GL_LINEAR);
         for (const Level& l : levels_) {
-            pyramid_[i].push_back(makeTexture(l.w, l.h, GL_RGBA8, GL_LINEAR));
+            pyramid_[i].push_back(makeTexture(l.w, l.h, GL_RGBA8_SNORM, GL_LINEAR));
             motion_[i].push_back(makeTexture((l.w + 3) / 4, (l.h + 3) / 4, GL_RGBA16F, GL_LINEAR));
         }
     }
@@ -131,7 +132,8 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
 
     glGenBuffers(1, &statsBuf_);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
-    glBufferData(GL_SHADER_STORAGE_BUFFER, 8, nullptr, GL_DYNAMIC_COPY);
+    const GLuint none[3] = {0, 0, 0};
+    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof none, none, GL_DYNAMIC_COPY);
 
     if (GLenum e = glGetError()) {
         error_ = "OpenGL error " + std::to_string(e) + " while creating textures";
@@ -141,13 +143,13 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
     return true;
 }
 
-void Engine::buildPyramid(int frame) {
+void Engine::buildPyramid() {
     glUseProgram(pDown_);
     bindTexture(1, hud_[newest_]);
     for (size_t l = 0; l < levels_.size(); l++) {
-        bindTexture(0, l == 0 ? color_[frame] : pyramid_[frame][l - 1]);
+        bindTexture(0, l == 0 ? color_[newest_] : pyramid_[newest_][l - 1]);
         glUniform1i(0, l > 0 ? 0 : cfg_.hudLock ? 1 : 2);
-        glBindImageTexture(0, pyramid_[frame][l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+        glBindImageTexture(0, pyramid_[newest_][l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8_SNORM);
         dispatch(levels_[l].w, levels_[l].h);
         barrier();
     }
@@ -158,18 +160,28 @@ void Engine::pushFrame(GLuint texture) {
     newest_ ^= 1;
     count_ = std::min(count_ + 1, 2);
 
-    mark("copy");
-    // Keep our own copy: capture buffers are recycled by the producer.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, copyFbo_[0]);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copyFbo_[1]);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color_[newest_], 0);
-    glBlitFramebuffer(0, 0, cfg_.width, cfg_.height, 0, 0, cfg_.width, cfg_.height,
-                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (cfg_.copyInput) {
+        mark("copy");
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, copyFbo_[0]);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copyFbo_[1]);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, copies_[newest_], 0);
+        glBlitFramebuffer(0, 0, cfg_.width, cfg_.height, 0, 0, cfg_.width, cfg_.height,
+                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    } else {
+        color_[newest_] = texture;
+        // The shaders count on smooth, clamped reads.
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
 
     mark("hud");
     glUseProgram(pHud_);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, statsBuf_);  // did the last pair move?
     bindTexture(0, color_[count_ == 2 ? prev : newest_]);
     bindTexture(1, color_[newest_]);
     bindTexture(2, hud_[prev]);
@@ -178,11 +190,7 @@ void Engine::pushFrame(GLuint texture) {
     barrier();
 
     mark("down");
-    // The older frame is rebuilt too, with today's HUD scores. While the player
-    // stands still the whole picture scores as HUD, and those old scores would
-    // hide the scene from the search in the first frame of a sudden turn.
-    if (count_ == 2) buildPyramid(prev);
-    buildPyramid(newest_);
+    buildPyramid();
     mark(nullptr);
 
     // The motion found for the last pair becomes a hint for the next one.
@@ -199,6 +207,11 @@ Result Engine::generate(float t) {
     const int a = newest_ ^ 1, b = newest_;
     std::vector<GLuint>& motion = motion_[motionNow_];
     const std::vector<GLuint>& past = motion_[motionNow_ ^ 1];
+
+    const GLuint zero[3] = {0, 0, 0};
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, zero);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, statsBuf_);
 
     for (int l = int(levels_.size()) - 1; l >= 0; l--) {
         const bool coarsest = l == int(levels_.size()) - 1;
@@ -223,21 +236,12 @@ Result Engine::generate(float t) {
         mark("median", l);
         glUseProgram(pMedian_);
         bindTexture(0, scratch_[l]);
+        glUniform1i(0, l == 0);
         glBindImageTexture(0, motion[l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
         dispatch(gw, gh);
         barrier();
     }
     searched_ = true;
-
-    mark("stats");
-    const GLuint zero[2] = {0, 0};
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
-    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, zero);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, statsBuf_);
-    glUseProgram(pStats_);
-    bindTexture(0, motion[0]);
-    dispatch((levels_[0].w + 3) / 4, (levels_[0].h + 3) / 4);
-    barrier();
 
     mark("warp");
     glUseProgram(pWarp_);
@@ -249,7 +253,7 @@ Result Engine::generate(float t) {
     glUniform1f(1, cfg_.cutFraction);
     glUniform1i(2, cfg_.hudLock);
     glBindImageTexture(0, out_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
-    dispatch(cfg_.width, cfg_.height);
+    dispatch((cfg_.width + 1) / 2, (cfg_.height + 1) / 2);  // one step per 2x2 pixels
     barrier();
     mark(nullptr);
     return {out_};

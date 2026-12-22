@@ -29,14 +29,17 @@ struct Config {
     int coarseRadius = 4;
     // Cost added per level-0 pixel of difference from the neighbourhood motion.
     // Higher = smoother motion, lower = follows small objects better.
-    float smoothness = 0.001f;
+    float smoothness = 0.0008f;
     // Extra cost for moving at all. Keeps HUD, menus and flat areas still.
-    float zeroBias = 0.003f;
+    float zeroBias = 0.0015f;
     // Fraction of motion blocks that must fail to match before the pair is
     // treated as a scene cut and no frame is generated. In the test scenes fast
-    // aiming stays under 0.03 and real cuts are above 0.28.
+    // aiming stays under 0.07 and real cuts are above 0.3.
     float cutFraction = 0.15f;
     bool hudLock = true;
+    // Copy every pushed frame. Turn off to save a pass, but then a pushed texture
+    // must stay unchanged until two more frames have been pushed.
+    bool copyInput = true;
 };
 
 struct Result {
@@ -74,7 +77,7 @@ private:
 
     GLuint compile(const ShaderLoader& load, const std::string& name);
     GLuint makeTexture(int w, int h, GLenum fmt, GLenum filter);
-    void buildPyramid(int frame);
+    void buildPyramid();
     void mark(const char* pass, int level = 0) const { if (onPass) onPass(pass, level); }
     static void dispatch(int w, int h);
     static void bindTexture(int unit, GLuint tex);
@@ -87,7 +90,8 @@ private:
     int count_ = 0;   // frames received so far, saturates at 2
     bool searched_ = false;
 
-    GLuint color_[2] = {0, 0};
+    GLuint color_[2] = {0, 0};    // the two latest frames
+    GLuint copies_[2] = {0, 0};   // our copies of them, if copyInput is on
     GLuint hud_[2] = {0, 0};
     std::vector<GLuint> pyramid_[2];
     // One vector per 4x4 block of each level, in that level's pixels.
@@ -96,7 +100,7 @@ private:
     bool hasPast_ = false;
 
     GLuint out_ = 0, statsBuf_ = 0, copyFbo_[2] = {0, 0};
-    GLuint pHud_ = 0, pDown_ = 0, pSearch_ = 0, pMedian_ = 0, pStats_ = 0, pWarp_ = 0;
+    GLuint pHud_ = 0, pDown_ = 0, pSearch_ = 0, pMedian_ = 0, pWarp_ = 0;
     std::vector<GLuint> textures_, programs_;
 };
 

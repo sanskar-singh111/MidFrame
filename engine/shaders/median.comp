@@ -1,11 +1,17 @@
 #version 310 es
 // Vector median: replaces a block's motion with the neighbour that agrees best
 // with the others. Removes lone wrong matches, keeps object borders.
+//
+// On the finest level it also counts blocks that found no good match, to spot
+// scene cuts, and blocks that moved, so the HUD detector knows whether the game
+// is moving at all.
 precision highp float;
 precision highp int;
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform highp sampler2D uIn;
 layout(rgba16f, binding = 0) writeonly uniform highp image2D uOut;
+layout(std430, binding = 0) buffer Stats { uint bad; uint total; uint moved; };
+layout(location = 0) uniform int uCount;
 
 void main() {
     ivec2 grid = imageSize(uOut);
@@ -24,5 +30,13 @@ void main() {
         if (i == 4) s *= 0.8;  // prefer the block's own vector
         if (s < bestSum) { bestSum = s; bestI = i; }
     }
-    imageStore(uOut, p, vec4(v[bestI].xy, v[4].zw));
+    vec4 m = vec4(v[bestI].xy, v[4].zw);
+    imageStore(uOut, p, m);
+    if (uCount == 1) {
+        if (dot(m.xy, m.xy) > 0.25) atomicAdd(moved, 1u);
+        if (m.w >= 0.05) {  // less than that is HUD only
+            atomicAdd(total, 1u);
+            if (m.z > 0.035) atomicAdd(bad, 1u);
+        }
+    }
 }

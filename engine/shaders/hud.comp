@@ -1,7 +1,7 @@
 #version 310 es
-// HUD detector. A pixel that has detail and stays identical while frames keep
-// changing is treated as HUD (buttons, minimap, ammo count). The score builds
-// up over several frames and drops to zero the moment the pixel changes.
+// HUD detector. A detailed pixel that stays identical while the game moves is
+// treated as HUD (buttons, minimap, ammo count). The score builds up over a few
+// frames and drops to zero the moment the pixel changes.
 precision mediump float;
 precision highp int;
 precision mediump sampler2D;
@@ -11,8 +11,13 @@ layout(binding = 1) uniform sampler2D uCurr;
 layout(binding = 2) uniform sampler2D uHudPrev;
 layout(rgba8, binding = 0) writeonly uniform mediump image2D uOut;
 
+layout(std430, binding = 0) readonly buffer Stats { uint bad; uint total; uint moved; };
+
 const float SAME = 3.0 / 255.0;
 const float DETAIL = 20.0 / 255.0;
+const float STEP = 0.34;
+const float WAITING = 0.85;  // below the 0.9 that hides a pixel from the search
+const ivec2 SIDE[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
 
 void main() {
     ivec2 size = textureSize(uCurr, 0);
@@ -20,28 +25,30 @@ void main() {
     if (p.x >= size.x || p.y >= size.y) return;
 
     vec3 c = texelFetch(uCurr, p, 0).rgb;
-    vec3 lo = c, hi = c;
     vec3 d = abs(c - texelFetch(uPrev, p, 0).rgb);
-    float change = max(d.r, max(d.g, d.b));
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            vec3 n = texelFetch(uCurr, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0).rgb;
+    bool still = max(d.r, max(d.g, d.b)) < SAME;
+    float score = 0.0;
+    if (still) {
+        score = texelFetch(uHudPrev, p, 0).r;
+        vec3 lo = c, hi = c;
+        float near = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec3 n = texelFetch(uCurr, clamp(p + SIDE[i], ivec2(0), size - 1), 0).rgb;
             lo = min(lo, n);
             hi = max(hi, n);
+            near = max(near, texelFetch(uHudPrev, clamp(p + 3 * SIDE[i], ivec2(0), size - 1), 0).r);
+        }
+        vec3 range = hi - lo;
+        bool detail = max(range.r, max(range.g, range.b)) > DETAIL;
+        if (moved * 8u > total && total > 0u) {
+            // Flat parts of a button have no detail of their own, so they inherit
+            // the score from HUD close by. It fades with distance to stay local.
+            score = detail ? min(score + STEP, 1.0) : max(score, near - 0.03);
+        } else if (detail) {
+            // Staying the same proves nothing while the player stands still. Such
+            // pixels get close to counting as HUD, but only movement confirms it.
+            score = max(score, min(score + STEP, WAITING));
         }
     }
-    vec3 range = hi - lo;
-    bool still = change < SAME;
-    bool detail = max(range.r, max(range.g, range.b)) > DETAIL;
-    // Flat parts of a button have no detail of their own, so they inherit the
-    // score from HUD pixels close by. It fades with distance to stay local.
-    float prev = texelFetch(uHudPrev, p, 0).r;
-    float near = 0.0;
-    for (int i = 0; i < 8; i++) {
-        ivec2 o = ivec2(i < 3 ? -1 : i < 5 ? 0 : 1, i < 3 ? i - 1 : i == 3 ? -1 : i == 4 ? 1 : i - 6);
-        near = max(near, texelFetch(uHudPrev, clamp(p + 3 * o, ivec2(0), size - 1), 0).r);
-    }
-    float score = detail ? min(prev + 0.125, 1.0) : max(prev, near - 0.06);
-    if (!still) score = 0.0;
     imageStore(uOut, p, vec4(score, 0.0, 0.0, 1.0));
 }
