@@ -7,12 +7,16 @@ the next phase on a failed gate.
 - Motion search, warp, HUD lock, scene cut check, test bench.
 - Gate: beats blending and OpenCV optical flow on every moving scene. **Passed.**
 
-## Phase 2: phone benchmark and smooth video player
+## Phase 2: phone benchmark and smooth video player (built, gate failed)
 - Android app that opens a video, runs the engine and plays it at 120 Hz.
 - Shows GPU time per frame, temperature state and dropped frames.
 - No screen capture, no overlay, no special permissions.
 - Gate: under 4 ms GPU time per generated frame at 720p, still true after 10 minutes.
-  At 120 Hz a frame slot is 8.3 ms and a game needs the rest of it.
+  At 120 Hz a frame slot is 8.3 ms and a game needs the rest of it. **Failed:**
+  11.7 ms on a Mali-G610 MC6, down from 15.5. It did not slow down with heat: +4%
+  after 10 minutes.
+- Tried: fewer warp candidates, 16 search samples, mediump (kept, at most 0.24 dB
+  lost in the check). Half-size HUD pass: saved 0.4 ms, lost 1.5 dB on `run`, dropped.
 
 ## Phase 3: live mode for offline games and emulators
 - Screen capture in, overlay out, touch passes through to the game.
