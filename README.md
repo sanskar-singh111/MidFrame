@@ -16,7 +16,7 @@ extensions, no pretrained model, no code or shaders from other tools.
 | Engine (shaders + C++) | Working |
 | Test bench on Linux | Working |
 | Android app | Working: self-test, benchmark, player, endurance run |
-| Speed on a real phone | **Too slow: 11.7 ms per frame at 720p, the goal is under 4 ms** |
+| Speed on a real phone | 2.9 to 3.4 ms per frame at 720p at full GPU speed, the goal is under 4 ms. The test phone often ran slower than that, see below |
 
 ## Results
 
@@ -25,10 +25,10 @@ scene at 1280x720. Average PSNR in dB, higher is better.
 
 | Scene | Repeat frame | Blend | OpenCV DIS flow | MidFrame |
 |---|---|---|---|---|
-| run: sprint with head bob | 29.9 | 33.5 | 34.1 | **42.6** |
+| run: sprint with head bob | 29.9 | 33.5 | 34.1 | **43.9** |
 | flick: fast aiming | 24.0 | 26.4 | 29.1 | **36.1** |
 | fight: strafe, recoil, moving targets | 32.2 | 35.8 | 40.6 | **43.3** |
-| start: still, then a sudden turn | 31.4 | 34.4 | 39.0 | **43.7** |
+| start: still, then a sudden turn | 31.4 | 34.4 | 39.0 | **43.2** |
 
 These are synthetic scenes drawn by `bench/shaders/scene.comp`, because only a
 rendered scene gives a true in-between frame to compare with. DIS flow is a
@@ -38,43 +38,89 @@ MidFrame's HUD handling. Real game footage has not been tested yet.
 ## Speed on a phone
 
 iQOO Neo 7 (Dimensity 8200, Mali-G610 MC6, Android 16), release build, measured
-with GPU timers. Median GPU time per generated frame, running flat out:
+with GPU timers. The old and the new engine were run in turn in one session with
+the same benchmark.
 
-| Height | Before tuning | Now | Now, 95th percentile |
-|---|---|---|---|
-| 540 | 9.1 ms | 7.6 ms | 8.2 ms |
-| 720 | 15.5 ms | 11.7 ms | 12.6 ms |
-| 1080 | 30.3 ms | 21.3 ms | 22.3 ms |
+The phone changes its GPU clock on its own, also in the middle of a benchmark, and
+apps cannot read it. So the app times a small fixed piece of arithmetic next to
+every frame. Frames where it ran as fast as it ever did count as "full GPU speed".
 
-At 720p the motion search takes 7.1 ms of that, the warp 2.0, everything else 1.8.
+GPU time per generated frame at full GPU speed, range of the run medians:
 
-Playback with the engine at 720p depends on the clip, and the reason is not known.
-The phone does not let apps read the GPU clock, but a lowered clock would fit.
-
-| Bench clip | GPU median | Generated frames shown, of 60 |
+| Height | Before | Now |
 |---|---|---|
-| run, 1080p video | 12 to 14 ms | 33 to 50 per second |
-| flick, 720p video | up to 38 ms | 0 to 23 per second |
+| 540 | 6.4 to 6.5 ms | 1.8 ms |
+| 720 | 11.3 to 11.5 ms | **2.9 to 3.4 ms** |
+| 1080 | 21.2 to 21.4 ms | 6.4 ms (one run) |
 
-With generation off, 60 fps video plays with no missed frames. A 10 minute run
-with the flick clip, on battery, went from 32.5 ms in the first minute to 33.8 ms
-in the last (+4%), with no thermal warning (`docs/endurance_720p.csv`). Real game
-footage and other phones have not been tested.
+Per pass at 720p, from the run that stayed at full speed the longest:
+
+| Pass | Median | 95th percentile |
+|---|---|---|
+| HUD score | 0.46 ms | 0.54 ms |
+| Pyramid | 0.41 ms | 0.46 ms |
+| Search, coarse levels | 0.45 ms | 0.49 ms |
+| Search, finest level | 0.59 ms | 0.64 ms |
+| Median, coarse levels | 0.19 ms | 0.22 ms |
+| Median, finest level | 0.24 ms | 0.28 ms |
+| Warp | 1.06 ms | 1.21 ms |
+| Whole frame | 3.38 ms | 3.75 ms |
+
+**The phone often does not run at full speed.** The new engine is so light that the
+phone lowers the clock even when frames are made back to back. Over all frames the
+720p median was 3.4 ms in the best run and 5.2 to 7.6 ms in the other six. The old
+engine kept the clock up by being heavy.
+
+### Playback
+
+Engine at 720p, 60 seconds per run, two runs per clip in mixed order:
+
+| Clip | GPU median | GPU speed | Generated frames shown, of 60 |
+|---|---|---|---|
+| flick, 1080p video | 9.8 ms | 26% | 59 per second |
+| run, 1080p video | 9.8 to 9.9 ms | 25% | 58 to 59 per second |
+| flick, 720p video | 9.7 ms | 25% | 39 to 43 per second |
+| run, 720p video | 9.8 ms | 25% | 39 to 40 per second |
+
+Playback is slower than the benchmark because the phone runs the GPU at about a
+quarter of its speed. The scene makes no difference, the size of the video does:
+
+- With the old engine, 720p video got about 25% GPU speed (31 to 38 ms per frame)
+  and 1080p video about 66% (13 to 14 ms), in one 20 second run per clip. Now every clip gets about 25%.
+- 720p video still loses frames, and not in the engine. The video decoder delivers
+  720p frames about 11 ms before the generated frame is due, 1080p frames about
+  34 ms before. In a 15 second test per clip, asking the decoder for a higher
+  speed (`KEY_OPERATING_RATE`) gave 59 generated frames per second with both 720p
+  clips. This is not in the app yet.
+
+Performance hints (`PerformanceHintManager`) cannot help here: this phone does not
+support them and gives the app no session.
+
+Not tested: ten minutes at full speed, because playback did not run at full speed
+in any test. The older endurance run (`docs/endurance_720p.csv`) was in the slow state too, so
+its +4% says nothing about heat at full speed. Real game footage and other phones
+have not been tested either.
 
 ## How it works
 
 1. **HUD score** (`hud.comp`): a detailed pixel that never changes while the game
-   runs is HUD. It is kept still and hidden from the motion search.
-2. **Pyramid** (`down.comp`): both frames are shrunk 5 times. Big movements become
-   small ones on the small copies.
+   moves is HUD. It is kept still and hidden from the motion search. While nothing
+   moves, pixels only get close to counting as HUD.
+2. **Pyramid** (`down.comp`): each new frame is shrunk 5 times. Big movements become
+   small ones on the small copies. Every texel holds the brightness of 4 points, so
+   one read gives the search 4 samples. Points under the HUD are stored as -1.
 3. **Motion search** (`search.comp`): for each block of the *new* frame, find the
    vector `v` where `A(x - t*v)` matches `B(x + (1-t)*v)`. Start on the smallest
-   copy, refine on each larger one, finish at quarter-pixel steps.
-4. **Vector median** (`median.comp`): drops lone wrong vectors.
-5. **Scene cut check** (`stats.comp`): if over 15% of blocks match nothing, show a
-   real frame instead of a guess.
-6. **Warp** (`warp.comp`): each pixel picks the best nearby vector and mixes both
-   frames, trusting a side less if it is covered, off screen or under the HUD.
+   copy and refine on each larger one. The finest level tries 8 vectors per block.
+4. **Vector median** (`median.comp`): drops lone wrong vectors. It also counts blocks
+   that match nothing: if they are over 15%, it is a scene cut and a real frame is
+   shown instead of a guess.
+5. **Warp** (`warp.comp`): each group of 2x2 pixels picks the best nearby vector, then
+   every pixel mixes both frames, trusting a side less if it is covered, off screen
+   or under the HUD.
+
+The engine normally copies every frame it is given. With `Config::copyInput` off it
+reads them directly, and two textures used in turn are enough.
 
 ## Known limits
 
@@ -83,7 +129,7 @@ footage and other phones have not been tested.
 - Generated frames carry no new input. The game still reacts at its own rate.
 - See-through buttons and gaps between HUD text can ghost during fast turns.
 - Sudden reversals (recoil peaks) cannot be guessed from two frames.
-- The HUD score needs about 7 frames to settle.
+- The HUD score needs about 3 moving frames to settle.
 
 ## Run it
 
@@ -112,6 +158,15 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 The app asks for no permissions. It uses the shaders in `engine/shaders` directly.
+Reports are also saved to `Android/data/com.midframe.app/files/report.txt`, because
+some phones hide app logs. The test screens can be started from a computer:
+
+```
+adb shell am start -n com.midframe.app/.SelfTestActivity
+adb shell am start -n com.midframe.app/.BenchmarkActivity -d file:///path/on/phone.mp4
+```
+
+The video has to be in `Android/data/com.midframe.app/files`, where the app may read it.
 The release build is signed with the debug key, which is fine for testing only.
 
 ## Fair play
