@@ -31,25 +31,41 @@ float inside(vec2 p) {
     return all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0))) ? 1.0 : 0.0;
 }
 
+vec2 gA, gB;           // window centre in both frames
+float gSum, gWeight;
+void addSample(vec2 o) {
+    vec4 a = textureLod(uA, (gA + o) * gInv, 0.0);
+    vec4 b = textureLod(uB, (gB + o) * gInv, 0.0);
+    float w = max((1.0 - a.a) * (1.0 - b.a), 0.0);
+    w *= inside(gA + o) * inside(gB + o);
+    gSum += w * dot(abs(a.rgb - b.rgb), vec3(0.30, 0.45, 0.25));
+    gWeight += w;
+}
+
 float cost(vec2 v) {
-    float sum = 0.0, weight = 0.0;
-    vec2 oa = gCentre - uT * v, ob = gCentre + (1.0 - uT) * v;
-    // 8x8 window in a checkerboard: 32 samples.
-    for (int y = 0; y < 8; y++) {
-        for (int x = 0; x < 4; x++) {
-            vec2 o = vec2(float(2 * x + (y & 1)) - 3.5, float(y) - 3.5);
-            vec4 a = textureLod(uA, (oa + o) * gInv, 0.0);
-            vec4 b = textureLod(uB, (ob + o) * gInv, 0.0);
-            float w = max((1.0 - a.a) * (1.0 - b.a), 0.0);
-            w *= inside(oa + o) * inside(ob + o);
-            sum += w * dot(abs(a.rgb - b.rgb), vec3(0.30, 0.45, 0.25));
-            weight += w;
+    gSum = 0.0;
+    gWeight = 0.0;
+    gA = gCentre - uT * v;
+    gB = gCentre + (1.0 - uT) * v;
+    float samples;
+    if (uFinest == 1) {
+        // 16 samples, two per row, every column used twice.
+        samples = 16.0;
+        for (int y = 0; y < 8; y++) {
+            float x = float((y & 1) * 2 + ((y >> 1) & 1)) - 3.5;
+            addSample(vec2(x, float(y) - 3.5));
+            addSample(vec2(x + 4.0, float(y) - 3.5));
         }
+    } else {
+        // 8x8 window in a checkerboard: 32 samples.
+        samples = 32.0;
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 4; x++) addSample(vec2(float(2 * x + (y & 1)) - 3.5, float(y) - 3.5));
     }
-    gVisible = weight / 32.0;
+    gVisible = gWeight / samples;
     // Samples under the HUD or outside the picture prove nothing. They count as
     // a mediocre match, so blocks with little evidence follow their neighbours.
-    float c = (sum + NO_EVIDENCE * (32.0 - weight)) / 32.0;
+    float c = (gSum + NO_EVIDENCE * (samples - gWeight)) / samples;
     c += uSmooth * min(length(v - gExpect), 16.0);
     if (dot(v, v) > 0.01) c += uZeroBias;
     return c;
