@@ -2,7 +2,7 @@
 // HUD detector. A pixel that has detail and stays identical while frames keep
 // changing is treated as HUD (buttons, minimap, ammo count). The score builds
 // up over several frames and drops to zero the moment the pixel changes.
-precision highp float;
+precision mediump float;
 precision highp int;
 precision mediump sampler2D;
 layout(local_size_x = 8, local_size_y = 8) in;

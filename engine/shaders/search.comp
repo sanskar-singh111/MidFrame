@@ -2,6 +2,7 @@
 // Motion search. For every 4x4 block of the frame we want to create, find the
 // vector v that makes  A(x - t*v)  and  B(x + (1-t)*v)  look the same.
 // Searching from the new frame's point of view leaves no holes to fill.
+// Positions and vectors need highp. Colours and match costs are fine in mediump.
 precision highp float;
 precision highp int;
 precision mediump sampler2D;
@@ -22,32 +23,32 @@ layout(location = 6) uniform int uHasPast;
 vec2 gCentre;   // block centre, level pixels
 vec2 gInv;      // 1 / level size
 vec2 gExpect;   // what the neighbourhood is doing
-float gVisible; // share of the last window that was not HUD
+mediump float gVisible; // share of the last window that was not HUD
 
-const float NO_EVIDENCE = 0.03;
+const mediump float NO_EVIDENCE = 0.03;
 
-float inside(vec2 p) {
-    vec2 u = p * gInv;
+mediump float inside(vec2 u) {
     return all(greaterThan(u, vec2(0.0))) && all(lessThan(u, vec2(1.0))) ? 1.0 : 0.0;
 }
 
 vec2 gA, gB;           // window centre in both frames
-float gSum, gWeight;
+mediump float gSum, gWeight;
 void addSample(vec2 o) {
-    vec4 a = textureLod(uA, (gA + o) * gInv, 0.0);
-    vec4 b = textureLod(uB, (gB + o) * gInv, 0.0);
-    float w = max((1.0 - a.a) * (1.0 - b.a), 0.0);
-    w *= inside(gA + o) * inside(gB + o);
+    vec2 ua = (gA + o) * gInv, ub = (gB + o) * gInv;
+    mediump vec4 a = textureLod(uA, ua, 0.0);
+    mediump vec4 b = textureLod(uB, ub, 0.0);
+    mediump float w = max((1.0 - a.a) * (1.0 - b.a), 0.0);
+    w *= inside(ua) * inside(ub);
     gSum += w * dot(abs(a.rgb - b.rgb), vec3(0.30, 0.45, 0.25));
     gWeight += w;
 }
 
-float cost(vec2 v) {
+mediump float cost(vec2 v) {
     gSum = 0.0;
     gWeight = 0.0;
     gA = gCentre - uT * v;
     gB = gCentre + (1.0 - uT) * v;
-    float samples;
+    mediump float samples;
     if (uFinest == 1) {
         // 16 samples, two per row, every column used twice.
         samples = 16.0;
@@ -65,16 +66,16 @@ float cost(vec2 v) {
     gVisible = gWeight / samples;
     // Samples under the HUD or outside the picture prove nothing. They count as
     // a mediocre match, so blocks with little evidence follow their neighbours.
-    float c = (gSum + NO_EVIDENCE * (samples - gWeight)) / samples;
+    mediump float c = (gSum + NO_EVIDENCE * (samples - gWeight)) / samples;
     c += uSmooth * min(length(v - gExpect), 16.0);
     if (dot(v, v) > 0.01) c += uZeroBias;
     return c;
 }
 
 vec2 best;
-float bestCost;
+mediump float bestCost;
 void tryVec(vec2 v) {
-    float c = cost(v);
+    mediump float c = cost(v);
     if (c < bestCost) { bestCost = c; best = v; }
 }
 
@@ -92,7 +93,7 @@ void main() {
 
     best = vec2(0.0);
     bestCost = cost(vec2(0.0));
-    float visible = gVisible;
+    mediump float visible = gVisible;
 
     if (uHasPast == 1) tryVec(texelFetch(uPast, p, 0).xy);
     if (uCoarsest == 1) {

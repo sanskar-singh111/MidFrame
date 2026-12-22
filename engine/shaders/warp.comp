@@ -1,6 +1,7 @@
 #version 310 es
 // Builds the new frame. Each pixel picks the best of the nearby block vectors,
 // then mixes the two real frames along it.
+// Positions and vectors need highp. Colours and weights are fine in mediump.
 precision highp float;
 precision highp int;
 precision mediump sampler2D;
@@ -15,9 +16,9 @@ layout(location = 0) uniform float uT;
 layout(location = 1) uniform float uCut;
 layout(location = 2) uniform int uHudLock;
 
-const vec3 LUMA = vec3(0.30, 0.45, 0.25);
+const mediump vec3 LUMA = vec3(0.30, 0.45, 0.25);
 
-float hudAt(vec2 uv) {
+mediump float hudAt(vec2 uv) {
     return uHudLock == 1 ? smoothstep(0.4, 0.9, textureLod(uHud, uv, 0.0).r) : 0.0;
 }
 
@@ -33,7 +34,7 @@ void main() {
         return;
     }
 
-    float hud = hudAt(x * inv);
+    mediump float hud = hudAt(x * inv);
     if (hud > 0.99) {
         imageStore(uOut, p, vec4(texelFetch(uB, p, 0).rgb, 1.0));
         return;
@@ -60,16 +61,16 @@ void main() {
         choice = choice || (i > 0 && !skip[i]);
     }
     vec2 v = cand[0];
-    float bestC = 1e9;
+    mediump float bestC = 100.0;
     for (int i = 0; choice && i < 4; i++) {
         if (skip[i]) continue;
-        float e = 0.0;
+        mediump float e = 0.0;
         for (int k = 0; k < 5; k++) {
             vec2 s = k == 0 ? vec2(0.0)
                    : k == 1 ? vec2(1.5, 0.5) : k == 2 ? vec2(-0.5, 1.5)
                    : k == 3 ? vec2(-1.5, -0.5) : vec2(0.5, -1.5);
-            vec3 a = textureLod(uA, (x + s - uT * cand[i]) * inv, 0.0).rgb;
-            vec3 b = textureLod(uB, (x + s + (1.0 - uT) * cand[i]) * inv, 0.0).rgb;
+            mediump vec3 a = textureLod(uA, (x + s - uT * cand[i]) * inv, 0.0).rgb;
+            mediump vec3 b = textureLod(uB, (x + s + (1.0 - uT) * cand[i]) * inv, 0.0).rgb;
             e += dot(abs(a - b), LUMA);
         }
         // Closer blocks win ties.
@@ -79,26 +80,26 @@ void main() {
     }
 
     vec2 pa = (x - uT * v) * inv, pb = (x + (1.0 - uT) * v) * inv;
-    vec3 a = textureLod(uA, pa, 0.0).rgb;
-    vec3 b = textureLod(uB, pb, 0.0).rgb;
+    mediump vec3 a = textureLod(uA, pa, 0.0).rgb;
+    mediump vec3 b = textureLod(uB, pb, 0.0).rgb;
 
     // How much to trust each side: not HUD, not outside the picture, and the
     // motion found there agrees with ours (otherwise something covers it).
-    float wa = 1.0 - uT, wb = uT;
+    mediump float wa = 1.0 - uT, wb = uT;
     if (any(lessThan(pa, vec2(0.0))) || any(greaterThan(pa, vec2(1.0)))) wa *= 0.01;
     if (any(lessThan(pb, vec2(0.0))) || any(greaterThan(pb, vec2(1.0)))) wb *= 0.01;
     wa *= 1.0 - 0.99 * hudAt(pa);
     wb *= 1.0 - 0.99 * hudAt(pb);
-    float differ = smoothstep(0.03, 0.12, dot(abs(a - b), LUMA));
+    mediump float differ = smoothstep(0.03, 0.12, dot(abs(a - b), LUMA));
     if (differ > 0.0) {
         vec2 va = 2.0 * textureLod(uMotion, pa, 0.0).xy;
         vec2 vb = 2.0 * textureLod(uMotion, pb, 0.0).xy;
         wa *= mix(1.0, exp(-0.25 * distance(va, v)) + 0.001, differ);
         wb *= mix(1.0, exp(-0.25 * distance(vb, v)) + 0.001, differ);
     }
-    vec3 c = (a * wa + b * wb) / (wa + wb);
+    mediump vec3 c = (a * wa + b * wb) / (wa + wb);
     // Both sources hidden: fall back to a plain mix at this spot.
-    float lost = 1.0 - smoothstep(0.01, 0.05, wa + wb);
+    mediump float lost = 1.0 - smoothstep(0.01, 0.05, wa + wb);
     if (lost > 0.0) c = mix(c, mix(texelFetch(uA, p, 0).rgb, texelFetch(uB, p, 0).rgb, uT), lost);
     c = mix(c, texelFetch(uB, p, 0).rgb, hud);
     imageStore(uOut, p, vec4(c, 1.0));
