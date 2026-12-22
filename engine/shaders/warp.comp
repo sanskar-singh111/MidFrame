@@ -45,24 +45,37 @@ void main() {
     vec2 g = x / 8.0 - 0.5;
     ivec2 g0 = ivec2(floor(g));
     vec2 f = g - vec2(g0);
-    vec2 v = vec2(0.0);
-    float bestC = 1e9;
+    // The closest block comes first. Neighbours usually moved the same way, so
+    // vectors that repeat an earlier one are skipped, and often nothing is left
+    // to compare.
+    ivec2 closest = ivec2(greaterThan(f, vec2(0.5)));
+    vec2 cand[4];
+    bool skip[4];
+    bool choice = false;
     for (int i = 0; i < 4; i++) {
-        ivec2 o = ivec2(i & 1, i >> 1);
-        vec2 c = 2.0 * texelFetch(uMotion, clamp(g0 + o, ivec2(0), grid - 1), 0).xy;
+        ivec2 o = closest ^ ivec2(i & 1, i >> 1);
+        cand[i] = 2.0 * texelFetch(uMotion, clamp(g0 + o, ivec2(0), grid - 1), 0).xy;
+        skip[i] = false;
+        for (int j = 0; j < i; j++) skip[i] = skip[i] || distance(cand[i], cand[j]) < 1.1;
+        choice = choice || (i > 0 && !skip[i]);
+    }
+    vec2 v = cand[0];
+    float bestC = 1e9;
+    for (int i = 0; choice && i < 4; i++) {
+        if (skip[i]) continue;
         float e = 0.0;
         for (int k = 0; k < 5; k++) {
             vec2 s = k == 0 ? vec2(0.0)
                    : k == 1 ? vec2(1.5, 0.5) : k == 2 ? vec2(-0.5, 1.5)
                    : k == 3 ? vec2(-1.5, -0.5) : vec2(0.5, -1.5);
-            vec3 a = textureLod(uA, (x + s - uT * c) * inv, 0.0).rgb;
-            vec3 b = textureLod(uB, (x + s + (1.0 - uT) * c) * inv, 0.0).rgb;
+            vec3 a = textureLod(uA, (x + s - uT * cand[i]) * inv, 0.0).rgb;
+            vec3 b = textureLod(uB, (x + s + (1.0 - uT) * cand[i]) * inv, 0.0).rgb;
             e += dot(abs(a - b), LUMA);
         }
         // Closer blocks win ties.
-        vec2 w = mix(1.0 - f, f, vec2(o));
+        vec2 w = mix(1.0 - f, f, vec2(closest ^ ivec2(i & 1, i >> 1)));
         e = e / 5.0 + 0.01 * (1.0 - w.x * w.y);
-        if (e < bestC) { bestC = e; v = c; }
+        if (e < bestC) { bestC = e; v = cand[i]; }
     }
 
     vec2 pa = (x - uT * v) * inv, pb = (x + (1.0 - uT) * v) * inv;
