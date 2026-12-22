@@ -1,0 +1,50 @@
+package com.midframe.app
+
+import android.content.res.AssetManager
+import android.view.Surface
+
+/** The C++ side. All calls for one handle must come from the thread that called [create]. */
+object Native {
+    init { System.loadLibrary("midframe_app") }
+
+    external fun create(assets: AssetManager): Long
+    external fun destroy(handle: Long)
+    external fun error(handle: Long): String
+    external fun gpuName(handle: Long): String
+
+    /** Starts an engine for w x h frames with [frames] slots for copies of video frames. */
+    external fun setup(handle: Long, w: Int, h: Int, frames: Int, forceFences: Boolean): Boolean
+
+    /** Bit 0: the phone has GPU timers. Bit 1: they are in use. */
+    external fun timerState(handle: Long): Int
+    external fun discardedTimings(handle: Long): Int
+    external fun videoTexture(handle: Long): Int
+    external fun copyVideo(handle: Long, slot: Int, matrix: FloatArray)
+    external fun process(handle: Long, slot: Int, generate: Boolean, perPass: Boolean)
+
+    /** Ends the timing of one frame and keeps at most two frames queued on the GPU. */
+    external fun throttle(handle: Long)
+    external fun finishTimings(handle: Long)
+    private external fun takeTimings(handle: Long): Array<Any>
+
+    external fun setWindow(handle: Long, surface: Surface?): Boolean
+    external fun canTimeFrames(handle: Long): Boolean
+
+    /** Shows a slot, or the generated frame for -1, at the given time. Returns a frame id. */
+    external fun present(handle: Long, slot: Int, timeNs: Long): Long
+
+    /** Time on screen in ns, -1 never shown, -2 not known yet, -3 unknown to the system. */
+    external fun presentTime(handle: Long, id: Long): Long
+    external fun selfTest(handle: Long, scene: Int, frames: Int): FloatArray
+
+    /** GPU milliseconds per section, one value per frame, since the last call. */
+    fun timings(handle: Long): Map<String, FloatArray> {
+        val raw = takeTimings(handle)
+        return (raw.indices step 2).associate { raw[it] as String to raw[it + 1] as FloatArray }
+    }
+}
+
+fun List<Float>.percentile(p: Double): Float =
+    if (isEmpty()) Float.NaN else sorted()[((size - 1) * p).let { Math.round(it).toInt() }]
+
+fun List<Float>.median() = percentile(0.5)
