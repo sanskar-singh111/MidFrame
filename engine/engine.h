@@ -38,7 +38,8 @@ struct Config {
     float cutFraction = 0.15f;
     bool hudLock = true;
     // Copy every pushed frame. Turn off to save a pass, but then a pushed texture
-    // must stay unchanged until two more frames have been pushed.
+    // must stay unchanged until the next frame has been pushed and the frame
+    // between the two has been generated. Two textures used in turn are enough.
     bool copyInput = true;
 };
 

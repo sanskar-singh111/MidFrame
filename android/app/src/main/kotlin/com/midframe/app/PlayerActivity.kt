@@ -201,7 +201,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
         status.text = line
         val l = log
         if (l == null) {
-            note("player: " + line.replace('\n', '|') + " clockSteps ${r.clockSteps} copy %.2f draw %.2f".format(r.copyMs.median(), r.drawMs.median()))
+            note("player: " + line.replace('\n', '|') + " clockSteps ${r.clockSteps} copy %.2f draw %.2f probe %.4f".format(r.copyMs.median(), r.drawMs.median(), r.probeMs.median()))
             return
         }
         val headroom = if (Build.VERSION.SDK_INT >= 30) power.getThermalHeadroom(10) else Float.NaN

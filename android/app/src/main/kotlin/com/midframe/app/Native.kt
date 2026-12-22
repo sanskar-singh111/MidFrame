@@ -12,8 +12,12 @@ object Native {
     external fun error(handle: Long): String
     external fun gpuName(handle: Long): String
 
-    /** Starts an engine for w x h frames with [frames] slots for copies of video frames. */
-    external fun setup(handle: Long, w: Int, h: Int, frames: Int, forceFences: Boolean): Boolean
+    /**
+     * Starts an engine for w x h frames with [frames] slots for copies of video frames.
+     * Without [copyInput] the engine reads the slots directly: a slot must keep its picture
+     * until the next one was given to [process] too. Two slots used in turn are enough.
+     */
+    external fun setup(handle: Long, w: Int, h: Int, frames: Int, forceFences: Boolean, copyInput: Boolean): Boolean
 
     /** Bit 0: the phone has GPU timers. Bit 1: they are in use. */
     external fun timerState(handle: Long): Int

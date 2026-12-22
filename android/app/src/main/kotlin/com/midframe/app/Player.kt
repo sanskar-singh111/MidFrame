@@ -35,6 +35,7 @@ class Player(
         val engineMs = mutableListOf<Float>()
         val copyMs = mutableListOf<Float>()
         val drawMs = mutableListOf<Float>()
+        val probeMs = mutableListOf<Float>()  // fixed work: longer means a slower GPU clock
         val soundErrorMs = mutableListOf<Float>()  // picture minus sound, positive = picture late
     }
 
@@ -72,7 +73,7 @@ class Player(
             val loopUs = loopLengthUs(context, uri)
             decoder = VideoDecoder(context, uri, Native.videoTexture(gl), loopUs)
             val (w, h) = decoder.sizeFor(shortSide)
-            check(Native.setup(gl, w, h, 2, false)) { Native.error(gl) }
+            check(Native.setup(gl, w, h, 2, false, false)) { Native.error(gl) }
             audio = AudioPlayer.open(context, uri, loopUs)
             info = "${decoder.width}x${decoder.height} video, engine ${w}x$h" +
                 (if (audio == null) ", no sound" else "") +
@@ -146,7 +147,10 @@ class Player(
                 audio.offsetNs()?.let { offsetNs = if (abs(it - offsetNs) > 40_000_000) it else offsetNs + (it - offsetNs) / 10 }
             }
             lastPtsNs = ptsNs
-            slot = slot xor 1
+            // The engine reads the slots directly. The next picture goes over the older of
+            // the two it holds, which it needs no more. While generation is off the engine
+            // gets nothing new, so its latest slot has to be left alone.
+            if (on) slot = slot xor 1
             ptsNs = decoder.next(matrix)
             if (ptsNs < 0) break
         }
@@ -187,6 +191,7 @@ class Player(
                 "engine" -> current.engineMs += values.toList()
                 "video copy" -> current.copyMs += values.toList()
                 "screen draw" -> current.drawMs += values.toList()
+                "speed probe" -> current.probeMs += values.toList()
             }
             while (sent.isNotEmpty()) {
                 val s = sent.first()

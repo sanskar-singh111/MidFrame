@@ -39,6 +39,20 @@ out vec4 oColor;
 void main() { oColor = vec4(texture(uTex, vUv).rgb, 1.0); }
 )";
 
+// Always the same arithmetic and almost no memory use, so the time it takes only
+// depends on how fast the GPU is running right now. Apps cannot read its clock.
+const char* kProbe = R"(#version 310 es
+precision highp float;
+layout(local_size_x = 64) in;
+layout(std430, binding = 3) writeonly buffer Out { float sink[64]; };
+layout(location = 0) uniform float uSeed;
+void main() {
+    vec4 v = vec4(gl_GlobalInvocationID.xxyy) * 0.001 + uSeed;
+    for (int i = 0; i < 400; i++) v = v * vec4(0.999, 0.998, 0.997, 0.996) + v.yzwx * 0.001;
+    if (v.x == 0.123) sink[gl_LocalInvocationID.x] = v.y;
+}
+)";
+
 struct App {
     AAssetManager* assets = nullptr;
     EGLDisplay display = EGL_NO_DISPLAY;
@@ -54,7 +68,7 @@ struct App {
     int w = 0, h = 0;
     std::vector<GLuint> frames;  // our RGBA8 copies of video frames
     GLuint generated = 0, external = 0, fbo = 0, vao = 0;
-    GLuint videoProgram = 0, screenProgram = 0;
+    GLuint videoProgram = 0, screenProgram = 0, probeProgram = 0, probeBuffer = 0;
     std::deque<GLsync> inFlight;
 
     std::string readAsset(const std::string& name) const {
@@ -122,8 +136,12 @@ struct App {
         glBindVertexArray(vao);
         videoProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kVideoFragment}});
         screenProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kScreenFragment}});
+        probeProgram = link({{GL_COMPUTE_SHADER, kProbe}});
+        glGenBuffers(1, &probeBuffer);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, probeBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, 256, nullptr, GL_DYNAMIC_COPY);
         glGenTextures(1, &external);
-        return videoProgram && screenProgram;
+        return videoProgram && screenProgram && probeProgram;
     }
 
     bool fail(const char* why) {
@@ -142,7 +160,7 @@ struct App {
         }
     }
 
-    bool setup(int width, int height, int frameCount, bool forceFences) {
+    bool setup(int width, int height, int frameCount, bool forceFences, bool copyInput) {
         w = width;
         h = height;
         generated = 0;
@@ -152,6 +170,7 @@ struct App {
         midframe::Config cfg;
         cfg.width = w;
         cfg.height = h;
+        cfg.copyInput = copyInput;
         if (!engine.init([this](const std::string& n) { return readAsset(n); }, cfg)) {
             error = engine.error();
             return false;
@@ -205,6 +224,11 @@ struct App {
     // Keeps at most two frames of work queued, so timings do not overlap much
     // and the GPU still never runs dry.
     void throttle() {
+        timer.begin("speed probe");
+        glUseProgram(probeProgram);
+        glUniform1f(0, 0.5f);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, probeBuffer);
+        glDispatchCompute(256, 1, 1);
         timer.endFrame();
         inFlight.push_back(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
         glFlush();
@@ -355,8 +379,8 @@ JNI(jstring, gpuName)(JNIEnv* env, jobject, jlong) {
     const char* v = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     return str(env, std::string(r ? r : "?") + ", " + (v ? v : "?"));
 }
-JNI(jboolean, setup)(JNIEnv*, jobject, jlong p, jint w, jint h, jint frames, jboolean forceFences) {
-    return app(p)->setup(w, h, frames, forceFences);
+JNI(jboolean, setup)(JNIEnv*, jobject, jlong p, jint w, jint h, jint frames, jboolean forceFences, jboolean copyInput) {
+    return app(p)->setup(w, h, frames, forceFences, copyInput);
 }
 JNI(jint, timerState)(JNIEnv*, jobject, jlong p) {
     return (app(p)->timer.supported() ? 1 : 0) | (app(p)->timer.usesQueries() ? 2 : 0);
