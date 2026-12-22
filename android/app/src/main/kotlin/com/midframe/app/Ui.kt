@@ -1,6 +1,7 @@
 package com.midframe.app
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
 import android.util.Log
@@ -11,6 +12,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 
 const val TAG = "MidFrame"
 
@@ -57,9 +59,18 @@ fun LinearLayout.button(label: String, onClick: () -> Unit) = Button(context).al
     addView(it)
 }
 
-/** Shows a report on screen and copies it to the log. */
-fun Activity.report(view: TextView, line: String) {
+/**
+ * Writes to the log and to report.txt in the app's own folder on shared storage.
+ * Some phones hide app logs; adb can always read the file.
+ */
+fun Context.note(line: String) {
     line.lines().forEach { Log.i(TAG, it) }
+    getExternalFilesDir(null)?.let { File(it, "report.txt").appendText(line + "\n") }
+}
+
+/** Shows a report on screen and notes it down. */
+fun Activity.report(view: TextView, line: String) {
+    note(line)
     runOnUiThread { view.append(line + "\n") }
 }
 

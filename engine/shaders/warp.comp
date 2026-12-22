@@ -99,7 +99,9 @@ void main() {
             wa *= mix(1.0, exp(-0.25 * distance(va, v)) + 0.001, differ);
             wb *= mix(1.0, exp(-0.25 * distance(vb, v)) + 0.001, differ);
         }
-        mediump vec3 c = (a * wa + b * wb) / (wa + wb);
+        // Two distrusted sides can both round to zero in mediump. Without the limit
+        // that is 0/0, and the fallback below cannot repair a NaN.
+        mediump vec3 c = (a * wa + b * wb) / max(wa + wb, 0.001);
         // Both sources hidden: fall back to a plain mix at this spot.
         mediump float lost = 1.0 - smoothstep(0.01, 0.05, wa + wb);
         if (lost > 0.0) c = mix(c, mix(texelFetch(uA, p, 0).rgb, texelFetch(uB, p, 0).rgb, uT), lost);

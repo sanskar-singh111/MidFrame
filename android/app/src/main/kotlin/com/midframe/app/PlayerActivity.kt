@@ -19,7 +19,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
-import android.util.Log
 
 /**
  * The player, and the 10 minute endurance run, which is the same playback with a log.
@@ -50,6 +49,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        size = intent.getIntExtra("size", size)  // for test scripts
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (isWide(this, videoUri!!)) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.takeSurface(this)
@@ -201,7 +201,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
         status.text = line
         val l = log
         if (l == null) {
-            Log.i(TAG, "player: " + line.replace('\n', '|') + " clockSteps ${r.clockSteps} copy %.2f draw %.2f".format(r.copyMs.median(), r.drawMs.median()))
+            note("player: " + line.replace('\n', '|') + " clockSteps ${r.clockSteps} copy %.2f draw %.2f".format(r.copyMs.median(), r.drawMs.median()))
             return
         }
         val headroom = if (Build.VERSION.SDK_INT >= 30) power.getThermalHeadroom(10) else Float.NaN
@@ -213,7 +213,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
             l.close()
             log = null
             status.text = l.summary() + "\nYou can plug the phone back in."
-            l.summary().lines().forEach { Log.i(TAG, it) }
+            note(l.summary())
         }
     }
 }
