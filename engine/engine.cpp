@@ -158,6 +158,7 @@ void Engine::pushFrame(GLuint texture) {
     newest_ ^= 1;
     count_ = std::min(count_ + 1, 2);
 
+    mark("copy");
     // Keep our own copy: capture buffers are recycled by the producer.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, copyFbo_[0]);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
@@ -167,6 +168,7 @@ void Engine::pushFrame(GLuint texture) {
                       GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    mark("hud");
     glUseProgram(pHud_);
     bindTexture(0, color_[count_ == 2 ? prev : newest_]);
     bindTexture(1, color_[newest_]);
@@ -175,11 +177,13 @@ void Engine::pushFrame(GLuint texture) {
     dispatch(cfg_.width, cfg_.height);
     barrier();
 
+    mark("down");
     // The older frame is rebuilt too, with today's HUD scores. While the player
     // stands still the whole picture scores as HUD, and those old scores would
     // hide the scene from the search in the first frame of a sudden turn.
     if (count_ == 2) buildPyramid(prev);
     buildPyramid(newest_);
+    mark(nullptr);
 
     // The motion found for the last pair becomes a hint for the next one.
     if (searched_) {
@@ -199,6 +203,7 @@ Result Engine::generate(float t) {
     for (int l = int(levels_.size()) - 1; l >= 0; l--) {
         const bool coarsest = l == int(levels_.size()) - 1;
         const int gw = (levels_[l].w + 3) / 4, gh = (levels_[l].h + 3) / 4;
+        mark("search", l);
         glUseProgram(pSearch_);
         bindTexture(0, pyramid_[a][l]);
         bindTexture(1, pyramid_[b][l]);
@@ -215,6 +220,7 @@ Result Engine::generate(float t) {
         dispatch(gw, gh);
         barrier();
 
+        mark("median", l);
         glUseProgram(pMedian_);
         bindTexture(0, scratch_[l]);
         glBindImageTexture(0, motion[l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
@@ -223,6 +229,7 @@ Result Engine::generate(float t) {
     }
     searched_ = true;
 
+    mark("stats");
     const GLuint zero[2] = {0, 0};
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
     glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, zero);
@@ -232,6 +239,7 @@ Result Engine::generate(float t) {
     dispatch((levels_[0].w + 3) / 4, (levels_[0].h + 3) / 4);
     barrier();
 
+    mark("warp");
     glUseProgram(pWarp_);
     bindTexture(0, color_[a]);
     bindTexture(1, color_[b]);
@@ -243,6 +251,7 @@ Result Engine::generate(float t) {
     glBindImageTexture(0, out_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
     dispatch(cfg_.width, cfg_.height);
     barrier();
+    mark(nullptr);
     return {out_};
 }
 

@@ -62,6 +62,10 @@ public:
     Stats readStats() const;
     void destroy();
 
+    // Optional, for profiling: called before each GPU pass, and with a null name
+    // after the last pass of pushFrame and generate. Level is the pyramid level.
+    std::function<void(const char* pass, int level)> onPass;
+
     const Config& config() const { return cfg_; }
     const std::string& error() const { return error_; }
 
@@ -71,6 +75,7 @@ private:
     GLuint compile(const ShaderLoader& load, const std::string& name);
     GLuint makeTexture(int w, int h, GLenum fmt, GLenum filter);
     void buildPyramid(int frame);
+    void mark(const char* pass, int level = 0) const { if (onPass) onPass(pass, level); }
     static void dispatch(int w, int h);
     static void bindTexture(int unit, GLuint tex);
     static void barrier();
