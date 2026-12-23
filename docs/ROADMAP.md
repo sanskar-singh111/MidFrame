@@ -46,12 +46,12 @@ the next phase on a failed gate.
 - Checked before building it: **no-go** on the iQOO Neo 7 with Android 16. The phone keeps
   its screen at 60 Hz while a 60 fps game runs, so generated frames cannot be shown.
   Asking from the overlay, the phone's game panel at 120 Hz and `min_refresh_rate` over
-  USB did not change that. Numbers are in the README.
+  USB did not change that. Numbers are in LIVE_MODE.md.
 - Trial runs without generated frames: capture 58.6 to 59.6 fps, overlay never in the
   capture, median added delay 16.8 to 33.6 ms in the plain runs. These were not the
   planned official runs, which were dropped once the screen result was clear.
-- Not built. It needs a phone that holds 120 Hz over a 60 fps game. The "Live test"
-  screen in the app can check that.
+- Not built. It needs a phone that holds 120 Hz over a 60 fps game. The live test, a
+  separate build, can check that.
 
 The plan was:
 - Screen capture in, overlay out, touch passes through to the game.
@@ -59,19 +59,28 @@ The plan was:
 - On-screen meter that shows real fps, shown fps and added delay.
 - Gate: measured tap-to-screen delay added is under 50 ms, filmed at 240 fps.
 
-## Phase 4: small neural network (the AI/ML part)
+## Phase 4: first public release, v1.0 (in progress)
+- APK on GitHub Releases, signed with a release key. No permissions, no services.
+- The live test is a separate build type, and a check of the built APK proves it.
+- README with demo and results first, phone measurements, and what failed.
+- Gate: self-test, benchmark and 60 seconds of playback pass with the release APK on the phone.
+
+## Phase 5: MidFrame inside a game (planned, not built)
+- The test game draws 60 fps, MidFrame builds the frames in between, and the game itself
+  shows 120 fps.
+- No capture, no overlay, no accessibility service. The game owns its picture and its
+  screen, so nothing has to be copied from another app.
+- To find out first: does the phone hold 120 Hz when the game itself shows 120 fps?
+
+## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,
   see-through buttons, thin objects.
 - Trained on the bench scenes plus own recordings, run on the phone in 8-bit.
 - Gate: at least 1 dB better on `flick` for at most 2 ms extra.
 
-## Phase 5: ship
-- Public repo, APK on GitHub Releases, 60 second demo, one-page write-up with
-  phone measurements, including what failed.
-
 ## Extras, in order of value
-1. Godot or Unity plugin. Inside an engine the exact motion is known, so there is
-   no capture delay. This is how chip makers do it.
+1. Godot or Unity plugin, the next step after phase 5. Inside an engine the exact motion
+   is known, so there is no capture delay. This is how chip makers do it.
 2. Auto quality: lower resolution when the phone heats up.
 3. Auto pause: stop generating when the match quality drops.
 4. 30 to 60 fps mode for heavy games, saving battery.
