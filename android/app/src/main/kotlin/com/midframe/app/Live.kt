@@ -3,18 +3,13 @@ package com.midframe.app
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.media.projection.MediaProjection
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.Gravity
-import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.max
@@ -34,6 +29,8 @@ object Live {
     private var overlay: Overlay? = null
     val running get() = service != null
 
+    enum class Mode { NORMAL, STRIP, REFRESH }
+
     private const val WAIT_MS = 15_000L     // for an allowed app to come to the front
     private const val FIRST_MS = 5_000L     // for the first captured frame
     private const val SILENCE_MS = 500L     // longest gap between captured frames
@@ -44,7 +41,7 @@ object Live {
     private var target: String? = null      // the app this session runs over, null while waiting
     private var projection: MediaProjection? = null
     private var capture: LiveCapture? = null
-    private var strip = false
+    private var mode = Mode.NORMAL
     private var sinceMs = 0L
     private var nextNoteMs = 0L
 
@@ -111,10 +108,10 @@ object Live {
         }
     }
 
-    fun start(s: FrontAppService, p: MediaProjection, leaveStrip: Boolean) {
+    fun start(s: FrontAppService, p: MediaProjection, how: Mode) {
         begin(s)
         projection = p
-        strip = leaveStrip
+        mode = how
         sinceMs = now()
         p.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() = ifCurrent { end("Android stopped the capture") }
@@ -144,7 +141,7 @@ object Live {
         val short = min(screen.physicalWidth, screen.physicalHeight)
         val name = "live_${target!!.substringAfterLast('.')}_${System.currentTimeMillis() / 1000}"
         s.note("live: capture starts over $target, $name")
-        capture = LiveCapture(s.applicationContext, p, 720 * long / short / 2 * 2, 720, s.resources.configuration.densityDpi, name) { why ->
+        capture = LiveCapture(s.applicationContext, p, 720 * long / short / 2 * 2, 720, s.resources.configuration.densityDpi, name, mode == Mode.REFRESH) { why ->
             main.post { if (projection === p) end(why) }
         }.also { it.start() }
     }
@@ -168,7 +165,7 @@ object Live {
             val o = overlay ?: return showPicture(c)
             if (o.ageMs > RUN_MS) end("the run is complete")
             if (now() > nextNoteMs) {
-                nextNoteMs = now() + 5000
+                nextNoteMs = now() + if (mode == Mode.REFRESH) 1000 else 5000
                 val hz = service?.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate
                 service?.note("live: %.0f s, screen at %.0f Hz".format(o.ageMs / 1000.0, hz ?: 0f))
             }
@@ -177,23 +174,22 @@ object Live {
 
     private fun showPicture(c: LiveCapture) {
         val s = service ?: return
-        val picture = SurfaceView(s).apply {
-            setZOrderOnTop(true)
-            holder.setFormat(PixelFormat.RGBX_8888)  // tells Android that nothing shines through
-            holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(h: SurfaceHolder) {}
-                override fun surfaceChanged(h: SurfaceHolder, format: Int, w: Int, height: Int) {
-                    if (Build.VERSION.SDK_INT >= 31) h.surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
-                    s.note("live: overlay picture is ${w}x$height")
-                    c.setSurface(h.surface)
-                }
-                override fun surfaceDestroyed(h: SurfaceHolder) = c.setSurface(null)
-            })
-        }
-        val frame = FrameLayout(s)
         // The control run leaves some lines at the bottom free, so the game itself stays on screen.
-        frame.addView(picture, FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = if (strip) 12 else 0 })
-        overlay = Overlay(s, frame) { end("90 second limit") }
+        fun picture(way: Picture.Way) = Picture(s, way, if (mode == Mode.STRIP) 12 else 0) { c.setSurface(it) }
+        if (mode != Mode.REFRESH) {
+            overlay = Overlay(s, picture(Picture.Way.SURFACE_VIEW)) { end("90 second limit") }
+            return
+        }
+        // Which way of drawing keeps the screen at 120 Hz? One window, so one time limit for all.
+        val box = FrameLayout(s)
+        val o = Overlay(s, box) { end("90 second limit") }
+        overlay = o
+        for ((i, way) in listOf(Picture.Way.SURFACE_VIEW, Picture.Way.CHILD, Picture.Way.CHILD_REPEAT).withIndex()) main.postDelayed({
+            if (overlay !== o) return@postDelayed
+            s.note("live: now drawing with $way")
+            box.removeAllViews()
+            box.addView(picture(way))
+        }, i * 20_000L)
     }
 
     /**

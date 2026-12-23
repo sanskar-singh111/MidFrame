@@ -58,6 +58,7 @@ class Overlay(service: FrontAppService, private val view: View, private val onLi
         @Suppress("DEPRECATION") val display = windows.defaultDisplay
         display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
             .maxByOrNull { it.refreshRate }?.let { params.preferredDisplayModeId = it.modeId }
+        if (android.os.Build.VERSION.SDK_INT >= 35) params.isFrameRatePowerSavingsBalanced = false
         try {
             windows.addView(view, params)
         } catch (e: Exception) {

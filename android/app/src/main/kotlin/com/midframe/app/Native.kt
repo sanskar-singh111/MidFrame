@@ -40,6 +40,9 @@ object Native {
     /** Shows a slot, or the generated frame for -1, at the given time, 0 for right away. Returns a frame id. */
     external fun present(handle: Long, slot: Int, timeNs: Long): Long
 
+    /** True while a presented frame still waits for the system to pick it up. */
+    external fun isWaiting(handle: Long, id: Long): Boolean
+
     /** Time on screen in ns, -1 never shown, -2 not known yet, -3 unknown to the system. */
     external fun presentTime(handle: Long, id: Long): Long
     /** Live test: adds a marker to everything [present] shows and prepares [readCode]. */

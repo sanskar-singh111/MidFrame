@@ -26,6 +26,8 @@ class LiveCapture(
     private val h: Int,
     private val dpi: Int,
     private val name: String,
+    /** Shows every picture twice, 8.3 ms apart, so the overlay really draws 120 times per second. */
+    private val twice: Boolean,
     private val onEnd: (String) -> Unit,
 ) : Thread("live capture") {
     /** One captured frame. Times in ns, 0 = never drawn, others as in [Native.presentTime]. */
@@ -57,6 +59,8 @@ class LiveCapture(
 
     fun finish() { stopped = true }
 
+    private var extra = 0
+    private var skipped = 0
     private val rows = mutableListOf<Row>()
     private val gpu = mutableMapOf<String, MutableList<Float>>()
 
@@ -106,6 +110,8 @@ class LiveCapture(
         var unread = 0      // index of the first row without a number
         var unseen = 0      // index of the first row without a screen time
         var markers = 0
+        var lastId = -1L    // the last picture, to see if it is still waiting
+        var again = 0L      // when to show the last picture once more, 0 for never
         while (!stopped) {
             synchronized(lock) {
                 if (used !== wanted) {
@@ -115,20 +121,35 @@ class LiveCapture(
                     check(Native.setWindow(gl, wanted) || wanted == null) { Native.error(gl) }
                     used = wanted
                     hasWindow = wanted != null
+                    lastId = -1
                     lock.notifyAll()
                 }
             }
-            if (arrived.tryAcquire(10, TimeUnit.MILLISECONDS)) {
+            val untilAgain = if (again > 0) maxOf(0L, again - System.nanoTime()) else 10_000_000L
+            val next = arrived.tryAcquire(untilAgain, TimeUnit.NANOSECONDS)
+            if (!next && again > 0 && hasWindow) {
+                Native.present(gl, slot xor 1, 0)
+                extra++
+            }
+            again = 0
+            if (next) {
                 input.updateTexImage()
                 input.getTransformMatrix(matrix)
                 val row = Row(arrivals.remove(), input.timestamp)
                 rows += row
                 Native.copyVideo(gl, slot, matrix)
-                // If a newer frame is waiting already, showing this one would only add delay.
-                if (hasWindow && arrived.availablePermits() == 0) {
+                // If a newer frame is waiting already, showing this one would only add delay. The
+                // same if our last picture is still in the screen's queue: at equal frame rates
+                // the queue never gets shorter by itself, and each picture in it costs a refresh.
+                val stuck = !twice && lastId >= 0 && Native.isWaiting(gl, lastId)
+                if (stuck) skipped++
+                lastId = -1
+                if (hasWindow && !stuck && arrived.availablePermits() == 0) {
                     row.id = Native.present(gl, slot, 0)
                     if (row.id < 0) hasWindow = false  // surface gone, a new one or the end follows
                     row.drawnNs = System.nanoTime()
+                    lastId = row.id
+                    if (twice) again = row.drawnNs + 8_300_000
                 }
                 Native.readCode(gl, slot)
                 Native.throttle(gl)
@@ -163,6 +184,6 @@ class LiveCapture(
             f.println("pass,ms")
             for ((pass, all) in gpu) for (ms in all) f.println("$pass,$ms")
         }
-        context.note("live: saved $name, ${rows.size} captured frames")
+        context.note("live: saved $name, ${rows.size} captured frames, $extra shown a second time, $skipped skipped to empty the queue")
     }
 }

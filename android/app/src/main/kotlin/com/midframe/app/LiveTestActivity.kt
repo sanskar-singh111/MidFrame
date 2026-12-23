@@ -33,18 +33,19 @@ class LiveTestActivity : Activity() {
             text("\nThe test: pick \"Share one app\" and choose the test game or Dead Trigger 2. The picture you then " +
                 "see is a copy above the real game. It ends by itself after 65 seconds, or earlier if you open " +
                 "another app, pull down the notifications or tap Stop there.\n")
-            button("Live test, 60 seconds") { ask(false) }
-            button("Control: leave a strip of the game free") { ask(true) }
+            button("Live test, 60 seconds") { ask(Live.Mode.NORMAL) }
+            button("Control: leave a strip of the game free") { ask(Live.Mode.STRIP) }
+            button("Which drawing keeps 120 Hz?") { ask(Live.Mode.REFRESH) }
             button("Test the 90 second limit") { limit(false) }
             button("Same, with the app hanging") { limit(true) }
             message = text()
         }
     }
 
-    private var strip = false
+    private var mode = Live.Mode.NORMAL
 
-    private fun ask(leaveStrip: Boolean) {
-        strip = leaveStrip
+    private fun ask(how: Live.Mode) {
+        mode = how
         message.text = when {
             FrontAppService.instance == null -> "Turn the accessibility service on first."
             Live.running -> "A test is already running."
@@ -62,7 +63,7 @@ class LiveTestActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
-        if (result == RESULT_OK && data != null) LiveService.start(this, result, data, strip)
+        if (result == RESULT_OK && data != null) LiveService.start(this, result, data, mode)
         else message.text = "Capture was not allowed."
     }
 

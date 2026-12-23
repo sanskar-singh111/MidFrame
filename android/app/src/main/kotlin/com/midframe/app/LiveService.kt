@@ -18,9 +18,9 @@ class LiveService : Service() {
         private const val STOP = "stop"
         private const val CHANNEL = "live"
 
-        fun start(context: Context, result: Int, consent: Intent, strip: Boolean) {
+        fun start(context: Context, result: Int, consent: Intent, mode: Live.Mode) {
             context.startForegroundService(Intent(context, LiveService::class.java)
-                .putExtra("result", result).putExtra("consent", consent).putExtra("strip", strip))
+                .putExtra("result", result).putExtra("consent", consent).putExtra("mode", mode.name))
         }
     }
 
@@ -54,7 +54,7 @@ class LiveService : Service() {
         }
         val projection = getSystemService(MediaProjectionManager::class.java)
             .getMediaProjection(intent.getIntExtra("result", 0), consent)
-        Live.start(front, projection, intent.getBooleanExtra("strip", false))
+        Live.start(front, projection, Live.Mode.valueOf(intent.getStringExtra("mode")!!))
         return START_NOT_STICKY
     }
 }

@@ -398,6 +398,15 @@ struct App {
         return jlong(id);
     }
 
+    // True while the system has not picked the frame up yet, so it still waits in the queue.
+    bool isWaiting(jlong id) const {
+        const EGLint what = EGL_COMPOSITION_LATCH_TIME_ANDROID;
+        EGLnsecsANDROID t = 0;
+        if (canTimeFrames && frameTimes(display, window, EGLuint64KHR(id), 1, &what, &t)) return t == EGL_TIMESTAMP_PENDING_ANDROID;
+        eglGetError();
+        return false;
+    }
+
     // When the frame really reached the screen: a time in ns, -1 if it never
     // did, -2 if not known yet, -3 if the system has forgotten the frame.
     jlong presentTime(jlong id) const {
@@ -531,6 +540,7 @@ JNI(jlong, presentTime)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->pr
 JNI(jfloatArray, selfTest)(JNIEnv* env, jobject, jlong p, jint scene, jint frames) {
     return floats(env, app(p)->selfTest(scene, frames));
 }
+JNI(jboolean, isWaiting)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->isWaiting(id); }
 JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
 JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
 JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
