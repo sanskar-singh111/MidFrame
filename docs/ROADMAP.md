@@ -42,7 +42,18 @@ the next phase on a failed gate.
 - Open: heat at full GPU speed, HUD parts that tear over a moving background in the
   fastest turns, more games, other phones.
 
-## Phase 3: live mode for offline games and emulators
+## Phase 3: live mode for offline games and emulators (no-go on the test phone)
+- Checked before building it: **no-go** on the iQOO Neo 7 with Android 16. The phone keeps
+  its screen at 60 Hz while a 60 fps game runs, so generated frames cannot be shown.
+  Asking from the overlay, the phone's game panel at 120 Hz and `min_refresh_rate` over
+  USB did not change that. Numbers are in the README.
+- Trial runs without generated frames: capture 58.6 to 59.6 fps, overlay never in the
+  capture, median added delay 16.8 to 33.6 ms in the plain runs. These were not the
+  planned official runs, which were dropped once the screen result was clear.
+- Not built. It needs a phone that holds 120 Hz over a 60 fps game. The "Live test"
+  screen in the app can check that.
+
+The plan was:
 - Screen capture in, overlay out, touch passes through to the game.
 - Online competitive games are blocked in code: BGMI, PUBG Mobile, Free Fire, COD Mobile.
 - On-screen meter that shows real fps, shown fps and added delay.
