@@ -73,33 +73,48 @@ engine kept the clock up by being heavy.
 
 ### Playback
 
-Engine at 720p, 60 seconds per run, two runs per clip in mixed order:
+Engine at 720p, 60 seconds per clip. The player now asks the video decoder for twice
+the video's own frame rate (`KEY_OPERATING_RATE`). "Before" is without that, two runs
+per clip:
 
-| Clip | GPU median | GPU speed | Generated frames shown, of 60 |
+| Clip | GPU median | Generated frames shown before, of 60 | Now, one run |
 |---|---|---|---|
-| flick, 1080p video | 9.8 ms | 26% | 59 per second |
-| run, 1080p video | 9.8 to 9.9 ms | 25% | 58 to 59 per second |
-| flick, 720p video | 9.7 ms | 25% | 39 to 43 per second |
-| run, 720p video | 9.8 ms | 25% | 39 to 40 per second |
+| flick, 1080p video | 9.7 ms | 59 per second | 59 per second |
+| run, 1080p video | 9.8 ms | 58 to 59 per second | 59 per second |
+| flick, 720p video | 9.8 ms | 39 to 43 per second | 58 per second |
+| run, 720p video | 9.9 ms | 39 to 40 per second | 59 per second |
+
+720p video lost frames because the decoder delivered them only about 11 ms before the
+generated frame was due, against about 34 ms for 1080p video. If a decoder refuses the
+higher speed, the player starts it again without. With the refusal forced by a test
+build, playback went on as before.
 
 Playback is slower than the benchmark because the phone runs the GPU at about a
-quarter of its speed. The scene makes no difference, the size of the video does:
-
-- With the old engine, 720p video got about 25% GPU speed (31 to 38 ms per frame)
-  and 1080p video about 66% (13 to 14 ms), in one 20 second run per clip. Now every clip gets about 25%.
-- 720p video still loses frames, and not in the engine. The video decoder delivers
-  720p frames about 11 ms before the generated frame is due, 1080p frames about
-  34 ms before. In a 15 second test per clip, asking the decoder for a higher
-  speed (`KEY_OPERATING_RATE`) gave 59 generated frames per second with both 720p
-  clips. This is not in the app yet.
+quarter of its speed. The scene makes no difference. The size of the video did with
+the old engine: 720p video got about 25% GPU speed (31 to 38 ms per frame) and 1080p
+video about 66% (13 to 14 ms), in one 20 second run per clip. Now every clip gets
+22 to 26%. That is enough for 60 to 120 fps and saves battery, so it is left alone.
 
 Performance hints (`PerformanceHintManager`) cannot help here: this phone does not
 support them and gives the app no session.
 
-Not tested: ten minutes at full speed, because playback did not run at full speed
-in any test. The older endurance run (`docs/endurance_720p.csv`) was in the slow state too, so
-its +4% says nothing about heat at full speed. Real game footage and other phones
-have not been tested either.
+### Ten minutes of playback
+
+flick, 720p video, engine at 720p, on battery (`docs/endurance_720p_search_v2.csv`):
+
+| | First minute | Last minute |
+|---|---|---|
+| Generated frames shown, of 60 | 58.7 per second | 59.0 per second |
+| GPU median | 9.81 ms | 9.87 ms |
+
+Over the 600 seconds 9 frames were dropped and the slowest second showed 38 generated
+frames, the very first one. The battery went from 78% to 75% and from 29.4 to 30.6 C.
+The phone never reported a raised thermal status.
+
+**Heat at full GPU speed is still not tested.** This run was at the low GPU clock that
+the phone picks for playback, so it says nothing about ten minutes at full speed. The
+older run (`docs/endurance_720p.csv`) was at a low clock too. Real game footage and
+other phones have not been tested either.
 
 ## How it works
 

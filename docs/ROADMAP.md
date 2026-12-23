@@ -17,8 +17,13 @@ the next phase on a failed gate.
     11.3 to 11.5. But the phone often lowers the GPU clock because the engine is
     light. In 6 of 7 benchmark runs the median over all frames was 5.2 to 7.6 ms,
     and in playback it was 9.8 ms.
-  - After 10 minutes: **not tested** at full speed, because playback did not run at
-    full speed in any test. The old +4% was measured in the slow state.
+  - After 10 minutes: heat at full GPU speed is still **not tested**, because the
+    phone did not run playback at full speed in any test.
+- Playback for 10 minutes on battery at the phone's own low GPU clock: **passed**.
+  59.0 of 60 generated frames per second in the last minute, 9.9 ms GPU median,
+  battery 78% to 75% and 29.4 to 30.6 C.
+- The player asks the decoder for twice the video's frame rate. This took 720p video
+  from 39 to 43 generated frames per second to 58 to 59.
 - What made it faster: 4 brightness samples per texture read, 8 vectors per block
   instead of 20 on the finest level, one vector per 2x2 pixels in the warp, no
   separate stats pass, one pyramid per frame, no copy of the input.
@@ -28,8 +33,9 @@ the next phase on a failed gate.
 - Known: 3 coarse neighbours instead of 5 cost about 0.04 dB. 4 pyramid levels cost
   over 1 dB on fast turns.
 - Performance hints: not supported by this phone, no session is given.
-- Open: get the phone to keep the GPU clock up during playback, ask the decoder for
-  a higher speed so that 720p video loses no frames, then the 10 minute run.
+- Decided: the low GPU clock in playback stays. About 9.8 ms per frame is enough for
+  60 to 120 fps video and it saves battery.
+- Open: heat at full GPU speed, real game footage, other phones.
 
 ## Phase 3: live mode for offline games and emulators
 - Screen capture in, overlay out, touch passes through to the game.
