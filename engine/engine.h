@@ -32,10 +32,11 @@ struct Config {
     float smoothness = 0.0008f;
     // Extra cost for moving at all. Keeps HUD, menus and flat areas still.
     float zeroBias = 0.0015f;
-    // Fraction of motion blocks that must fail to match before the pair is
-    // treated as a scene cut and no frame is generated. In the test scenes fast
-    // aiming stays under 0.07 and real cuts are above 0.3.
-    float cutFraction = 0.15f;
+    // Fraction of blocks that must disagree with their neighbours before the pair
+    // is treated as a scene cut and no frame is generated. Measured on 115 cuts and
+    // 1119 normal pairs, recorded gameplay and test scenes: every cut is above 0.30,
+    // almost every normal pair below 0.28.
+    float cutFraction = 0.295f;
     bool hudLock = true;
     // Copy every pushed frame. Turn off to save a pass, but then a pushed texture
     // must stay unchanged until the next frame has been pushed and the frame

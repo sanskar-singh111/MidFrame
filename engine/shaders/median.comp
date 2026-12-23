@@ -2,9 +2,10 @@
 // Vector median: replaces a block's motion with the neighbour that agrees best
 // with the others. Removes lone wrong matches, keeps object borders.
 //
-// On the finest level it also counts blocks that found no good match, to spot
-// scene cuts, and blocks that moved, so the HUD detector knows whether the game
-// is moving at all.
+// On the finest level it also counts two things. Blocks that moved, so the HUD
+// detector knows whether the game is moving at all. And lost blocks, to spot
+// scene cuts: after a cut there is nothing to follow, so neighbouring blocks
+// point in random directions. In a fast turn they agree, even if matches are poor.
 precision highp float;
 precision highp int;
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -36,7 +37,8 @@ void main() {
         if (dot(m.xy, m.xy) > 0.25) atomicAdd(moved, 1u);
         if (m.w >= 0.05) {  // less than that is HUD only
             atomicAdd(total, 1u);
-            if (m.z > 0.035) atomicAdd(bad, 1u);
+            float apart = max(distance(v[4].xy, v[5].xy), distance(v[4].xy, v[7].xy));
+            if (apart > 6.0 && m.z > 0.015 && min(v[5].w, v[7].w) >= 0.05) atomicAdd(bad, 1u);
         }
     }
 }

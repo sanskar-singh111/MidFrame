@@ -130,6 +130,10 @@ def check():
         gain = psnr(made[-1][..., :3], clip[3][..., :3]) - psnr(clip[2][..., :3], clip[3][..., :3])
         expect(gain > 0, f"size {w}x{h} works ({gain:+.1f} dB over repeating a frame)")
 
+    _, log = interpolate(load_scene(3, 960, 540, 61)[0::2])
+    cuts = [int(l[0]) for l in log if l[3] == "1"]
+    expect(cuts == [15, 30], f"scene cuts found at pairs {cuts} at 960x540, expected [15, 30]")
+
     clip = load_scene(3, 1280, 720, 61)
     made, log = interpolate(clip[0::2])
     cuts = [int(l[0]) for l in log if l[3] == "1"]
