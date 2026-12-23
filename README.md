@@ -7,10 +7,10 @@ works out how everything moved, and builds the frame that belongs in between.
 Written from scratch in OpenGL ES 3.1 compute shaders and C++17. No vendor
 extensions, no pretrained model, no code or shaders from other tools.
 
-[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4)
+[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4?raw=true)
 
 Half speed, 60 fps recording on the left, 120 fps with MidFrame on the right.
-**[Watch the whole clip](docs/tps_demo_60_vs_120.mp4)** (24 seconds, 7 MB, no sound). Best on a screen
+**[Download the whole clip](docs/tps_demo_60_vs_120.mp4?raw=true)** (24 seconds, 7 MB, no sound). Best on a screen
 with 60 Hz or more. The frames in between were built from the recording afterwards, not live on the phone.
 
 Clip: [Third Person Shooter Demo](https://github.com/godotengine/tps-demo), assets by Juan Linietsky and
