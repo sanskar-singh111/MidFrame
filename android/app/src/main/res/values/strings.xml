@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="front_app_label">MidFrame live test</string>
+    <string name="front_app_description">Used only for the live test. It tells MidFrame which app is in front, so the test runs over allowed offline games and stops for every other app. It also lets MidFrame show its picture above the game while your touches go to the game. It cannot read what is on your screen. It turns itself off when a test ends.</string>
+</resources>
