@@ -39,8 +39,11 @@ the next phase on a failed gate.
   level with OpenCV DIS flow, not better. It exposed two bugs, both fixed: fast turns
   were taken for scene cuts, and the player skipped frame pairs with short gaps. The
   recording now plays at 58 generated frames per second.
-- Open: heat at full GPU speed, HUD parts that tear over a moving background in the
-  fastest turns, more games, other phones.
+- Second game (32 s of the Godot Third Person Shooter Demo, 30 to 60 fps): 28.1 dB, blend 24.1,
+  again about level with DIS flow. The scene cut check fired on 6 of 960 pairs, all in very
+  fast turns and all wrong.
+- Open: heat at full GPU speed, HUD parts that tear over a moving background and false scene
+  cuts in the fastest turns, more games, other phones.
 
 ## Phase 3: live mode for offline games and emulators (no-go on the test phone)
 - Checked before building it: **no-go** on the iQOO Neo 7 with Android 16. The phone keeps

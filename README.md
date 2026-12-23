@@ -7,6 +7,16 @@ works out how everything moved, and builds the frame that belongs in between.
 Written from scratch in OpenGL ES 3.1 compute shaders and C++17. No vendor
 extensions, no pretrained model, no code or shaders from other tools.
 
+[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4)
+
+Half speed, 60 fps recording on the left, 120 fps with MidFrame on the right.
+**[Watch the whole clip](docs/tps_demo_60_vs_120.mp4)** (24 seconds, 7 MB, no sound). Best on a screen
+with 60 Hz or more. The frames in between were built from the recording afterwards, not live on the phone.
+
+Clip: [Third Person Shooter Demo](https://github.com/godotengine/tps-demo), assets by Juan Linietsky and
+Fernando Miguel Calabró, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), **not MIT**.
+What we changed is listed under [Credits](#credits).
+
 ![Comparison](docs/compare.png)
 
 ## At a glance
@@ -14,7 +24,7 @@ extensions, no pretrained model, no code or shaders from other tools.
 | | Measured |
 |---|---|
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
-| Quality, 30 to 60 fps, one real game | 28.0 dB, about level with DIS flow, 4.3 dB above blending |
+| Quality, 30 to 60 fps, two real games | 28.0 and 28.1 dB, about level with DIS flow, 3.9 to 4.3 dB above blending |
 | Speed at 720p, full GPU speed | 2.9 to 3.4 ms per frame on a Mali-G610 MC6, the goal is under 4 ms |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
@@ -40,27 +50,44 @@ MidFrame's HUD handling. On real gameplay that lead is gone, see the next sectio
 
 ## Real gameplay
 
-29 seconds of Dead Trigger 2 recorded on the phone, 1600x720 at 60 fps. Every second
-frame was hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal
-60 to 120. Average PSNR over the 817 of 874 pairs where the picture moves, which means that
-the two frames around the hidden one differ by more than 1.0 of 255 on average:
+Games recorded on the phone with its own recorder, 1600x720 at 60 fps. Every second frame was
+hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal 60 to 120. Average
+PSNR over the pairs where the picture moves, which means that the two frames around the hidden
+one differ by more than 1.0 of 255 on average:
 
-| Repeat frame | Blend | MidFrame |
+| Recording | Moving pairs | Repeat frame | Blend | MidFrame |
+|---|---|---|---|---|
+| Dead Trigger 2, 29 s | 817 of 874 | 21.7 dB | 23.7 dB | **28.0 dB** |
+| Third Person Shooter Demo, 32 s | 960 of 960 | 21.8 dB | 24.1 dB | **28.1 dB** |
+
+OpenCV DIS flow was run on every fifth pair only. On the same pairs:
+
+| Recording | DIS flow | MidFrame |
 |---|---|---|
-| 21.7 dB | 23.7 dB | **28.0 dB** |
+| Dead Trigger 2 | 28.2 dB | 28.1 dB |
+| Third Person Shooter Demo | 27.8 dB | 28.1 dB |
 
-OpenCV DIS flow was run on every fifth pair only: 28.2 dB, against 28.1 dB for MidFrame
-on the same pairs. **So on real footage MidFrame is about level with DIS flow, not better.**
+**So on real footage MidFrame is about level with DIS flow, not better.**
 
-- This recording showed a bug: the scene cut check fired on 169 of 874 pairs, but only 3
+- Dead Trigger 2 showed a bug: the scene cut check fired on 169 of 874 pairs, but only 3
   were real cuts. In fast turns a frame was repeated instead of built. The check now
   looks at how much neighbouring blocks disagree, not at how badly they match.
-- Known weak spot: in the fastest turns, HUD parts over a moving background can tear.
-- One recording of one game. The recording is not in this repo, its art belongs to the
-  studio.
-- Measured with `bench/gameplay.py recording.mp4 --start 10.077`.
+- The new check still fires too often in very fast turns: on 6 of 960 pairs of the Third Person
+  Shooter Demo, which has no cuts at all.
+- Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
+  clip at the top, the thin rings of the touch controls break up in some generated frames.
+- The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
+- One recording per game. The full recordings are not in this repo, and Dead Trigger 2's art
+  belongs to the studio.
+- Measured with `bench/gameplay.py recording.mp4`, with `--start 10.077` for Dead Trigger 2 and
+  `--start 6 --end 38.5` for the other one. The rest of that file shows the recorder's timer and
+  the phone's own menus.
 
-In the app's player the same recording, engine at 1600x720, showed 58.0 and 58.5
+How the Third Person Shooter Demo ran on the phone: 3D at 60% of the screen resolution, glow on,
+shadows and baked lighting off. The scored part has 59.1 new pictures per second, and no second
+has fewer than 55.
+
+In the app's player the Dead Trigger 2 recording, engine at 1600x720, showed 58.0 and 58.5
 generated frames per second in two 60 second runs. GPU median 10.4 ms per frame, at the
 phone's low playback clock. The first try gave only 54.6: screen recordings have uneven
 gaps between frames, and the player skipped every pair less than 15.1 ms apart, 7% of
@@ -236,4 +263,25 @@ phone. Such a build cannot update the APK from the Releases page, uninstall that
 Not for online competitive games. Many ban third-party tools, and the added delay
 makes aiming worse, not better. Meant for offline games, emulators and video.
 
-MIT license, see [LICENSE](LICENSE).
+## Credits
+
+The clip `docs/tps_demo_60_vs_120.mp4` and its preview `docs/tps_demo_preview.webp` show the
+[Third Person Shooter Demo](https://github.com/godotengine/tps-demo) for the Godot Engine.
+Assets copyright (c) 2018 Juan Linietsky, Fernando Miguel Calabró, licensed under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Many of its original materials were provided
+by GameTextures.com. The clip and the preview are under CC BY 3.0 too, not under the MIT license.
+The authors have nothing to do with this project and do not endorse it.
+
+What we changed:
+
+- In the game: built for Android in landscape, starts in the level without the menu, visible touch
+  controls added (move stick, drag to look, aim, shoot, jump).
+- In the graphics: 3D at 60% of the screen resolution, shadows, baked lighting, reflection probes
+  and volumetric fog off, ambient light three times as strong to make up for it, simpler models in the
+  distance, lights fade out after 22 m, nothing drawn beyond 120 m. Glow is still on.
+- In the clip: 12 seconds cut out of a phone recording, sound removed, slowed to half speed, shown
+  twice side by side, with frames generated by MidFrame on the right and labels on top.
+
+## License
+
+MIT, see [LICENSE](LICENSE), for everything except the clip and its preview, see [Credits](#credits).
