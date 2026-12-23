@@ -124,8 +124,10 @@ class Player(
             }
             Native.copyVideo(gl, slot, matrix)
             val half = if (lastPtsNs < 0) 0L else (ptsNs - lastPtsNs) / 2
-            // A frame in between needs a refresh of its own.
-            val room = half > 0.9 * vsync.periodNs && half < 100_000_000
+            // A frame in between needs a refresh of its own. Screen recordings have uneven gaps,
+            // 13 to 20 ms in a 60 fps one, and show() evens those out. So a gap a little too
+            // short for two refreshes is fine, but 90 fps video on a 120 Hz screen is not.
+            val room = half > 0.75 * vsync.periodNs && half < 100_000_000
             val on = generate
             if (on) {
                 val idealNs = lastPtsNs + half + offsetNs
