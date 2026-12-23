@@ -145,7 +145,7 @@ struct Game {
         const int shown[3] = {counts.tap, counts.swipe, counts.two};
         for (int i = 0; i < 3; i++) {
             const float y = 0.14f + 0.16f * float(i);
-            rect(0.78f, y - 0.02f, 0.15f, 0.14f, 0.1f, 0.12f, 0.15f);
+            rect(0.78f, y - 0.02f, 0.18f, 0.14f, 0.1f, 0.12f, 0.15f);
             for (int dot = 0; dot <= i; dot++) rect(0.79f + 0.012f * float(dot), y + 0.04f, 0.008f, 0.016f, 0.9f, 0.8f, 0.2f);
             number(shown[i], 3, 0.84f, y, 0.10f);
         }

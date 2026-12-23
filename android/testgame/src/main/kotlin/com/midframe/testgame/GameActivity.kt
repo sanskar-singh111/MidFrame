@@ -1,6 +1,7 @@
 package com.midframe.testgame
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
@@ -44,6 +45,15 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
             hide(WindowInsets.Type.systemBars())
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
+
+    /** "am start ... --ez freeze true" stops the picture, to see what the live test does then. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.getBooleanExtra("freeze", false) || game == 0L) return
+        stop(game)
+        game = 0L
+        file("touches.csv").appendText("${System.nanoTime()},frozen,0,clear\n")
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {}

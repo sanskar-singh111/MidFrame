@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:glEsVersion="0x00030001" android:required="true" />
 
+    <!-- For the live test only. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="false"
         android:label="MidFrame"
@@ -17,6 +22,7 @@
         <activity android:name=".BenchmarkActivity" android:exported="true" android:permission="android.permission.DUMP" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <activity android:name=".PlayerActivity" android:exported="true" android:permission="android.permission.DUMP" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <activity android:name=".LiveTestActivity" android:exported="true" android:permission="android.permission.DUMP" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
+        <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <service
             android:name=".FrontAppService"
             android:exported="true"

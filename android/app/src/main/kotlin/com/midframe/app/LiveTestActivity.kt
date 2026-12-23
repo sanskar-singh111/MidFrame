@@ -1,7 +1,11 @@
 package com.midframe.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,10 +30,40 @@ class LiveTestActivity : Activity() {
                 "It cannot read what is on your screen. It turns itself off when a test ends, " +
                 "so you have to turn it on again before each one.\n")
             button("Open accessibility settings") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            text("\nThe test: pick \"Share one app\" and choose the test game or Dead Trigger 2. The picture you then " +
+                "see is a copy above the real game. It ends by itself after 65 seconds, or earlier if you open " +
+                "another app, pull down the notifications or tap Stop there.\n")
+            button("Live test, 60 seconds") { ask(false) }
+            button("Control: leave a strip of the game free") { ask(true) }
             button("Test the 90 second limit") { limit(false) }
             button("Same, with the app hanging") { limit(true) }
             message = text()
         }
+    }
+
+    private var strip = false
+
+    private fun ask(leaveStrip: Boolean) {
+        strip = leaveStrip
+        message.text = when {
+            FrontAppService.instance == null -> "Turn the accessibility service on first."
+            Live.running -> "A test is already running."
+            Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                "The notification holds the stop button. Allow it, then start again."
+            }
+            else -> {
+                @Suppress("DEPRECATION")
+                startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 1)
+                ""
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        if (result == RESULT_OK && data != null) LiveService.start(this, result, data, strip)
+        else message.text = "Capture was not allowed."
     }
 
     private fun limit(hang: Boolean) {

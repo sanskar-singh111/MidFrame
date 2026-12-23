@@ -53,6 +53,11 @@ class Overlay(service: FrontAppService, private val view: View, private val onLi
             params.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             params.fitInsetsTypes = 0
         }
+        // Surface.setFrameRate alone is not enough here: after some seconds vivo's system
+        // drops the screen to 60 Hz. Asking for the display mode itself is the stronger wish.
+        @Suppress("DEPRECATION") val display = windows.defaultDisplay
+        display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
+            .maxByOrNull { it.refreshRate }?.let { params.preferredDisplayModeId = it.modeId }
         try {
             windows.addView(view, params)
         } catch (e: Exception) {

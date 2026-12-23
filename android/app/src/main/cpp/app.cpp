@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "../../../../../engine/engine.h"
+#include "../../../../testgame/src/main/cpp/frame_code.h"
 #include "gpu_timer.h"
 
 namespace {
@@ -53,6 +54,33 @@ void main() {
 }
 )";
 
+// Live test only: a row of blocks near the top that the overlay adds to every picture.
+// The game never draws it, so finding it in the capture means we are filming ourselves.
+constexpr int kMarkerBlocks = 16;
+constexpr float kMarkerLeft = 0.4f, kMarkerWidth = 0.2f, kMarkerTop = 0.02f, kMarkerHeight = 0.04f;
+constexpr unsigned kMarkerBits = 0xB38Bu;  // 1 = magenta, 0 = green
+const char* kMarkerFragment = R"(#version 310 es
+precision highp float;
+in highp vec2 vUv;
+out vec4 oColor;
+void main() {
+    int i = clamp(int(vUv.x * 16.0), 0, 15);
+    oColor = ((0xB38B >> (15 - i)) & 1) == 1 ? vec4(1.0, 0.0, 1.0, 1.0) : vec4(0.0, 1.0, 0.0, 1.0);
+}
+)";
+// Copies the middle of each frame number block to row 0 and of each marker block to row 1.
+const char* kSampleFragment = R"(#version 310 es
+precision highp float;
+layout(binding = 0) uniform sampler2D uTex;
+layout(location = 1) uniform vec4 uRow[2];  // left, width, middle from the top, blocks
+out vec4 oColor;
+void main() {
+    vec4 r = uRow[int(gl_FragCoord.y)];
+    vec2 at = vec2(r.x + r.y * gl_FragCoord.x / r.w, 1.0 - r.z);
+    oColor = vec4(textureLod(uTex, at, 0.0).rgb, 1.0);
+}
+)";
+
 struct App {
     AAssetManager* assets = nullptr;
     EGLDisplay display = EGL_NO_DISPLAY;
@@ -70,6 +98,13 @@ struct App {
     GLuint generated = 0, external = 0, fbo = 0, vao = 0;
     GLuint videoProgram = 0, screenProgram = 0, probeProgram = 0, probeBuffer = 0;
     std::deque<GLsync> inFlight;
+
+    // Live test: numbers read from captured frames, on their way back from the GPU.
+    struct Reading { GLuint buffer; GLsync done; };
+    GLuint markerProgram = 0, sampleProgram = 0, sampleTexture = 0, sampleFbo = 0;
+    std::deque<Reading> readings;
+    std::vector<GLuint> freeBuffers;
+    bool marker = false;
 
     std::string readAsset(const std::string& name) const {
         std::string text;
@@ -184,6 +219,75 @@ struct App {
         return true;
     }
 
+    bool setupLive() {
+        marker = true;
+        markerProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kMarkerFragment}});
+        sampleProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kSampleFragment}});
+        sampleTexture = newTexture(frame_code::kBlocks, 2);
+        glGenFramebuffers(1, &sampleFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sampleFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sampleTexture, 0);
+        return markerProgram && sampleProgram;
+    }
+
+    // Starts reading the frame number and the marker of a slot, without waiting for it.
+    void readCode(int slot) {
+        using namespace frame_code;
+        glUseProgram(sampleProgram);
+        const float rows[8] = {kLeft, kWidth, kTop + kHeight / 2, float(kBlocks),
+                               kMarkerLeft, kMarkerWidth, kMarkerTop + kMarkerHeight / 2, float(kMarkerBlocks)};
+        const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        glUniformMatrix4fv(0, 1, GL_FALSE, identity);
+        glUniform4fv(1, 2, rows);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, frames[size_t(slot)]);
+        drawTo(sampleFbo, 0, 0, kBlocks, 2);
+        GLuint b = 0;
+        if (freeBuffers.empty()) {
+            glGenBuffers(1, &b);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, b);
+            glBufferData(GL_PIXEL_PACK_BUFFER, kBlocks * 2 * 4, nullptr, GL_STREAM_READ);
+        } else {
+            b = freeBuffers.back();
+            freeBuffers.pop_back();
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, b);
+        }
+        glReadPixels(0, 0, kBlocks, 2, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        readings.push_back({b, glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)});
+    }
+
+    // Finished readings, oldest first, one per readCode call. Two values each: the frame
+    // number or -1, and how many of the 16 marker blocks have the marker's colour.
+    std::vector<jint> takeCodes(bool all) {
+        std::vector<jint> out;
+        while (!readings.empty()) {
+            const Reading r = readings.front();
+            const GLenum state = glClientWaitSync(r.done, GL_SYNC_FLUSH_COMMANDS_BIT, all ? 1000000000ull : 0);
+            if (state == GL_TIMEOUT_EXPIRED && !all) break;
+            readings.pop_front();
+            glDeleteSync(r.done);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, r.buffer);
+            uint32_t bits = 0;
+            int hits = 0;
+            if (auto* p = static_cast<const unsigned char*>(
+                    glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, frame_code::kBlocks * 2 * 4, GL_MAP_READ_BIT))) {
+                for (int i = 0; i < frame_code::kBlocks; i++) bits = bits << 1 | (p[i * 4 + 1] > 127 ? 1u : 0u);
+                p += frame_code::kBlocks * 4;
+                for (int i = 0; i < kMarkerBlocks; i++, p += 4) {
+                    const bool magenta = p[0] > 180 && p[1] < 75 && p[2] > 180, green = p[0] < 75 && p[1] > 180 && p[2] < 75;
+                    if ((kMarkerBits >> (kMarkerBlocks - 1 - i) & 1) ? magenta : green) hits++;
+                }
+                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            }
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            freeBuffers.push_back(r.buffer);
+            out.push_back(frame_code::decode(bits));
+            out.push_back(hits);
+        }
+        return out;
+    }
+
     void drawTo(GLuint target, int x, int y, int width, int height) {
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(x, y, width, height);
@@ -280,10 +384,16 @@ struct App {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, slot < 0 ? generated : frames[size_t(slot)]);
         drawTo(0, (sw - vw) / 2, (sh - vh) / 2, vw, vh);
+        if (marker) {
+            glUseProgram(markerProgram);
+            glUniformMatrix4fv(0, 1, GL_FALSE, identity);
+            drawTo(0, int(float(sw) * kMarkerLeft), int(float(sh) * (1 - kMarkerTop - kMarkerHeight)),
+                   int(float(sw) * kMarkerWidth), int(float(sh) * kMarkerHeight));
+        }
         timer.end();
         EGLuint64KHR id = 0;
         if (canTimeFrames) nextFrameId(display, window, &id);
-        if (setTime) setTime(display, window, timeNs);
+        if (setTime && timeNs > 0) setTime(display, window, timeNs);  // 0: as soon as possible
         if (!eglSwapBuffers(display, window)) return -1;
         return jlong(id);
     }
@@ -420,4 +530,12 @@ JNI(jlong, present)(JNIEnv*, jobject, jlong p, jint slot, jlong timeNs) { return
 JNI(jlong, presentTime)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->presentTime(id); }
 JNI(jfloatArray, selfTest)(JNIEnv* env, jobject, jlong p, jint scene, jint frames) {
     return floats(env, app(p)->selfTest(scene, frames));
+}
+JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
+JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
+JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
+    const std::vector<jint> v = app(p)->takeCodes(all);
+    jintArray a = env->NewIntArray(jsize(v.size()));
+    env->SetIntArrayRegion(a, 0, jsize(v.size()), v.data());
+    return a;
 }
