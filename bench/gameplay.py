@@ -6,9 +6,9 @@ hidden and rebuilt: 30 to 60 fps, which is harder than the normal 60 to 120.
     python3 bench/gameplay.py recording.mp4 --rate     does it really hold 60 fps?
     python3 bench/gameplay.py recording.mp4            the scores (needs the built engine)
 
-A pair counts as moving if the two frames around the hidden one differ: PSNR between them
-under 40 dB. The hidden frame has no say in it. Still pairs are easy for every method and
-would only lift all the numbers.
+A pair counts as moving if the two frames around the hidden one differ: the mean absolute
+difference over all pixels and R, G, B (0 to 255) is above 1.0. The hidden frame has no say
+in it. Still pairs are easy for every method and would only lift all the numbers.
 """
 import argparse
 import re
@@ -21,7 +21,7 @@ import numpy as np
 
 from evaluate import interpolate, optical_flow, psnr
 
-MOVING = 40.0      # dB between the two outer frames, below this the pair moves
+MOVING = 1.0       # mean absolute difference of the two outer frames, above this the pair moves
 REPEAT = 0.35      # mean difference of small grey pictures, below this a frame repeats the last one
 CHUNK = 40         # pairs per engine run. Each run starts 4 pairs early, the HUD score needs them.
 WARM = 4
@@ -69,7 +69,7 @@ def rate(path, t, first, last):
 
 
 def score(path, t, first, pairs, w, h, flow_every):
-    """One row per pair: pair, outer PSNR, repeat, blend, engine, flow or nan, cut."""
+    """One row per pair: pair, outer difference, repeat, blend, engine, flow or nan, cut."""
     warm = min(WARM, first // 2)
     clip = frames(path, t, first - 2 * warm, 2 * (pairs + warm) + 1, w, h)
     made, log = interpolate(clip[0::2])
@@ -78,7 +78,7 @@ def score(path, t, first, pairs, w, h, flow_every):
         a, truth, b = (clip[2 * i + k][..., :3] for k in range(3))
         n = first // 2 + i - warm
         flow = psnr(optical_flow(a, b), truth) if n % flow_every == 0 else np.nan
-        rows.append((n, psnr(a, b), psnr(a, truth), psnr(cv2.addWeighted(a, 0.5, b, 0.5, 0), truth),
+        rows.append((n, cv2.absdiff(a, b).mean(), psnr(a, truth), psnr(cv2.addWeighted(a, 0.5, b, 0.5, 0), truth),
                      psnr(made[i][..., :3], truth), flow, int(log[i][3])))
     return rows
 
@@ -109,7 +109,7 @@ if __name__ == "__main__":
         rows = np.array([r for part in parts for r in part])
     if args.csv:
         np.savetxt(args.csv, rows, "%.3f", ",", header="pair,outer,repeat,blend,midframe,flow,cut", comments="")
-    moving = rows[rows[:, 1] < MOVING]
+    moving = rows[rows[:, 1] > MOVING]
     both = moving[~np.isnan(moving[:, 5])]
     print(f"{w}x{h}, {len(rows)} pairs, {len(moving)} moving, {int(rows[:, 6].sum())} taken for scene cuts")
     print("  average PSNR of the moving pairs")

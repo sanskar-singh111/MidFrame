@@ -42,7 +42,8 @@ MidFrame's HUD handling. On real gameplay that lead is gone, see the next sectio
 
 29 seconds of Dead Trigger 2 recorded on the phone, 1600x720 at 60 fps. Every second
 frame was hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal
-60 to 120. Average PSNR over the 817 pairs where the picture moves:
+60 to 120. Average PSNR over the 817 of 874 pairs where the picture moves, which means that
+the two frames around the hidden one differ by more than 1.0 of 255 on average:
 
 | Repeat frame | Blend | MidFrame |
 |---|---|---|
@@ -57,6 +58,7 @@ on the same pairs. **So on real footage MidFrame is about level with DIS flow, n
 - Known weak spot: in the fastest turns, HUD parts over a moving background can tear.
 - One recording of one game. The recording is not in this repo, its art belongs to the
   studio.
+- Measured with `bench/gameplay.py recording.mp4 --start 10.077`.
 
 In the app's player the same recording, engine at 1600x720, showed 58.0 and 58.5
 generated frames per second in two 60 second runs. GPU median 10.4 ms per frame, at the
