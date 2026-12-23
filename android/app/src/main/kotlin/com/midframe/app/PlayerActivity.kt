@@ -175,6 +175,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
         val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val batteryC = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val batteryPercent = battery?.let { 100 * it.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100) } ?: 0
         if (endurance && player == null && !finished) {
             unpluggedFor = if (plugged) 0 else unpluggedFor + 1
             if (unpluggedFor >= 5) {
@@ -205,7 +206,7 @@ class PlayerActivity : Activity(), SurfaceHolder.Callback2 {
             return
         }
         val headroom = if (Build.VERSION.SDK_INT >= 30) power.getThermalHeadroom(10) else Float.NaN
-        l.add(r, hz, power.currentThermalStatus, headroom, batteryC, plugged)
+        l.add(r, hz, power.currentThermalStatus, headroom, batteryC, batteryPercent, plugged)
         status.append("\nendurance ${l.rows} of ${EnduranceLog.SECONDS} s")
         if (l.rows >= EnduranceLog.SECONDS) {
             finished = true

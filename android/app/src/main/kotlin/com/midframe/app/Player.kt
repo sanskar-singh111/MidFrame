@@ -75,7 +75,7 @@ class Player(
             val (w, h) = decoder.sizeFor(shortSide)
             check(Native.setup(gl, w, h, 2, false, false)) { Native.error(gl) }
             audio = AudioPlayer.open(context, uri, loopUs)
-            info = "${decoder.width}x${decoder.height} video, engine ${w}x$h" +
+            info = "${decoder.width}x${decoder.height} video, engine ${w}x$h, ${decoder.speed}" +
                 (if (audio == null) ", no sound" else "") +
                 (if (Native.timerState(gl) == 3) "" else ", no GPU timers: using fences") +
                 (if (Native.canTimeFrames(gl)) "" else ", no display timestamps: missed frames unknown")

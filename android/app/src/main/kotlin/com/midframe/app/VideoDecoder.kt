@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import android.view.Surface
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
@@ -66,6 +67,8 @@ class VideoDecoder(context: Context, uri: Uri, texture: Int, private val loopUs:
     val width: Int
     val height: Int
     val mime: String
+    var speed = ""
+        private set
 
     init {
         val (ex, format) = openTrack(context, uri, "video/") ?: error("this file has no video track")
@@ -78,9 +81,7 @@ class VideoDecoder(context: Context, uri: Uri, texture: Int, private val loopUs:
         height = if (turned) w else h
         surfaceTexture.setOnFrameAvailableListener({ arrived.release() }, Handler(callbacks.looper))
         if (Build.VERSION.SDK_INT >= 31) format.setInteger(MediaFormat.KEY_ALLOW_FRAME_DROP, 0)
-        codec = MediaCodec.createDecoderByType(mime)
-        codec.configure(format, surface, null, 0)
-        codec.start()
+        codec = startCodec(format)
         worker = thread(name = "video decoder") {
             try {
                 decode()
@@ -89,6 +90,38 @@ class VideoDecoder(context: Context, uri: Uri, texture: Int, private val loopUs:
             }
             ended = true
             arrived.release()
+        }
+    }
+
+    /**
+     * Asks for twice the video's own frame rate. At the normal rate some decoders deliver
+     * so late that no time is left to generate. A decoder may refuse, then it runs without.
+     */
+    private fun startCodec(format: MediaFormat): MediaCodec {
+        val fps = if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) format.getNumber(MediaFormat.KEY_FRAME_RATE)!!.toFloat() else 0f
+        if (fps > 0) {
+            val fast = MediaFormat(format)
+            fast.setFloat(MediaFormat.KEY_OPERATING_RATE, 2 * fps)
+            fast.setInteger(MediaFormat.KEY_PRIORITY, 0)
+            try {
+                return tryCodec(fast).also { speed = "decoder asked for %.0f fps".format(2 * fps) }
+            } catch (e: Exception) {
+                Log.w(TAG, "the decoder refused a higher speed", e)
+            }
+        }
+        speed = "decoder at its normal speed"
+        return tryCodec(format)
+    }
+
+    private fun tryCodec(format: MediaFormat): MediaCodec {
+        val codec = MediaCodec.createDecoderByType(mime)
+        try {
+            codec.configure(format, surface, null, 0)
+            codec.start()
+            return codec
+        } catch (e: Exception) {
+            codec.release()
+            throw e
         }
     }
 
