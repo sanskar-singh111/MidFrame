@@ -188,3 +188,5 @@ The release build is signed with the debug key, which is fine for testing only.
 
 Not for online competitive games. Many ban third-party tools, and the added delay
 makes aiming worse, not better. Meant for offline games, emulators and video.
+
+MIT license, see [LICENSE](LICENSE).
