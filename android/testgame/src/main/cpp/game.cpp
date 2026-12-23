@@ -77,7 +77,8 @@ struct Game {
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimes = nullptr;
     AChoreographer* choreographer = nullptr;
     FILE* log = nullptr;
-    int64_t firstNs = 0, lastNs = 0;
+    int64_t firstNs = 0, lastNs = 0, countFrom = 0;
+    int refreshes = 0;
     // Goes on after a pause, so a number never comes twice in one log.
     static inline uint32_t frame = 0;
     struct Sent { uint32_t frame; EGLuint64KHR id; };
@@ -179,6 +180,13 @@ struct Game {
     void onVsync(int64_t now) {
         if (stop) return;
         AChoreographer_postFrameCallback64(choreographer, vsync, this);
+        // Screen refreshes this app is told about, per second: "refresh,<time>,<Hz>".
+        if (!countFrom) countFrom = now;
+        else if (++refreshes, now - countFrom >= 1'000'000'000) {
+            fprintf(log, "refresh,%lld,%.1f\n", static_cast<long long>(now), double(refreshes) * 1e9 / double(now - countFrom));
+            countFrom = now;
+            refreshes = 0;
+        }
         if (now - lastNs < 14'000'000) return;  // every second refresh at 120 Hz
         lastNs = now;
         if (!firstNs) firstNs = now;
