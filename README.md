@@ -159,6 +159,7 @@ python3 bench/evaluate.py --check          # pass/fail tests
 python3 bench/evaluate.py                  # full table
 python3 bench/evaluate.py recording.mp4    # your own clip
 python3 bench/demo.py demo.mp4             # side-by-side video
+python3 bench/compare.py compare.png       # the picture at the top
 ```
 
 ### Android app
