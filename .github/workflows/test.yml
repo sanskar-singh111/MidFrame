@@ -9,3 +9,16 @@ jobs:
       - run: pip install --break-system-packages -r requirements.txt
       - run: cmake -S . -B build && cmake --build build
       - run: python3 bench/evaluate.py --check
+  # Builds the app without a release key, as anyone would, and looks inside the APKs.
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+      - run: cd android && ./gradlew --no-daemon :app:assembleRelease :app:assembleLivetest :testgame:assembleRelease
+      - run: python3 android/check_apk.py android/app/build/outputs/apk/release/app-release.apk
+      - run: python3 android/check_apk.py --livetest android/app/build/outputs/apk/livetest/app-livetest.apk

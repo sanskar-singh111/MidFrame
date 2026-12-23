@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the "livetest" build has any of this. It is a separate app with its own icon. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application android:label="MidFrame live test" tools:replace="android:label">
+        <!-- Not the usual start screen: this build opens the live test directly. -->
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <activity android:name=".LiveTestActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".LiveService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".FrontAppService"
+            android:exported="true"
+            android:label="@string/front_app_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/front_app" />
+        </service>
+    </application>
+</manifest>

@@ -40,19 +40,8 @@ object Native {
     /** Shows a slot, or the generated frame for -1, at the given time, 0 for right away. Returns a frame id. */
     external fun present(handle: Long, slot: Int, timeNs: Long): Long
 
-    /** True while a presented frame still waits for the system to pick it up. */
-    external fun isWaiting(handle: Long, id: Long): Boolean
-
     /** Time on screen in ns, -1 never shown, -2 not known yet, -3 unknown to the system. */
     external fun presentTime(handle: Long, id: Long): Long
-    /** Live test: adds a marker to everything [present] shows and prepares [readCode]. */
-    external fun setupLive(handle: Long): Boolean
-
-    /** Starts reading the test game's frame number and our marker from a slot. */
-    external fun readCode(handle: Long, slot: Int)
-
-    /** Two values per finished [readCode], oldest first: frame number or -1, marker blocks seen of 16. */
-    external fun takeCodes(handle: Long, all: Boolean): IntArray
     external fun selfTest(handle: Long, scene: Int, frames: Int): FloatArray
 
     /** GPU milliseconds per section, one value per frame, since the last call. */

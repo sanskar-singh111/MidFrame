@@ -46,7 +46,8 @@ object Live {
     private var nextNoteMs = 0L
 
     // Shown between the consent dialog and the game. They only count while waiting.
-    private val inBetween = setOf("com.midframe.app", "android", "com.android.systemui", "com.vivo.systemuiplugin", "com.bbk.launcher2")
+    private const val OWN = "com.midframe.app.livetest"
+    private val inBetween = setOf(OWN, "android", "com.android.systemui", "com.vivo.systemuiplugin", "com.bbk.launcher2")
 
     private fun prefs(context: Context) = context.getSharedPreferences("live", Context.MODE_PRIVATE)
     fun lastEnd(context: Context): String = prefs(context).getString("lastEnd", null) ?: "none yet"
@@ -92,7 +93,7 @@ object Live {
 
     fun inFront(app: String?, window: String?) {
         // The overlay's own views report themselves too. Only our activities are an app in front.
-        if (app == "com.midframe.app" && window?.startsWith("com.midframe.app.") != true) return
+        if (app == OWN && window?.startsWith("com.midframe.app.") != true) return
         // vivo's status bar clock reports itself every minute. It is a text, not an app or a
         // window. The notification panel is reported by com.android.systemui and still counts.
         if (app == "com.vivo.systemuiplugin" && window == "android.widget.TextView") return

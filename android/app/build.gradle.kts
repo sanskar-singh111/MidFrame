@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The release key is never part of the repo. android/release.sh sets these two for one build.
+// Without them the release build is signed with the debug key, so everyone can build and install it.
+val releaseKey = providers.environmentVariable("MIDFRAME_KEYSTORE").orNull
+val releasePassword = providers.environmentVariable("MIDFRAME_KEYSTORE_PASSWORD").orNull
+
 android {
     namespace = "com.midframe.app"
     compileSdk = 35
@@ -12,15 +17,31 @@ android {
         applicationId = "com.midframe.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2"
+        versionCode = 2
+        versionName = "1.0"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey)
+            storePassword = releasePassword ?: error("MIDFRAME_KEYSTORE is set but MIDFRAME_KEYSTORE_PASSWORD is not")
+            keyAlias = "midframe"
+            keyPassword = releasePassword
+        }
+    }
     buildTypes {
         release {
-            // Signed with the local debug key: this build is for testing on your own phone.
+            if (releaseKey == null) logger.warn("No release key: the release build gets the debug key. Fine for your own phone, not for publishing.")
+            signingConfig = signingConfigs.getByName(if (releaseKey == null) "debug" else "release")
+        }
+        // A separate app that checks if live mode could work on a phone, see docs/LIVE_MODE.md.
+        // Its screen, services, overlay, capture and permissions are in src/livetest and in no other build.
+        create("livetest") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".livetest"
             signingConfig = signingConfigs.getByName("debug")
+            externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
         }
     }
     externalNativeBuild {
