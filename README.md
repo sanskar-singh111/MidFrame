@@ -33,7 +33,33 @@ scene at 1280x720. Average PSNR in dB, higher is better.
 These are synthetic scenes drawn by `bench/shaders/scene.comp`, because only a
 rendered scene gives a true in-between frame to compare with. DIS flow is a
 general method that knows nothing about game HUDs, so part of the gap comes from
-MidFrame's HUD handling. Real game footage has not been tested yet.
+MidFrame's HUD handling. On real gameplay that lead is gone, see the next section.
+
+## Real gameplay
+
+29 seconds of Dead Trigger 2 recorded on the phone, 1600x720 at 60 fps. Every second
+frame was hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal
+60 to 120. Average PSNR over the 817 pairs where the picture moves:
+
+| Repeat frame | Blend | MidFrame |
+|---|---|---|
+| 21.7 dB | 23.7 dB | **28.0 dB** |
+
+OpenCV DIS flow was run on every fifth pair only: 28.2 dB, against 28.1 dB for MidFrame
+on the same pairs. **So on real footage MidFrame is about level with DIS flow, not better.**
+
+- This recording showed a bug: the scene cut check fired on 169 of 874 pairs, but only 3
+  were real cuts. In fast turns a frame was repeated instead of built. The check now
+  looks at how much neighbouring blocks disagree, not at how badly they match.
+- Known weak spot: in the fastest turns, HUD parts over a moving background can tear.
+- One recording of one game. The recording is not in this repo, its art belongs to the
+  studio.
+
+In the app's player the same recording, engine at 1600x720, showed 58.0 and 58.5
+generated frames per second in two 60 second runs. GPU median 10.4 ms per frame, at the
+phone's low playback clock. The first try gave only 54.6: screen recordings have uneven
+gaps between frames, and the player skipped every pair less than 15.1 ms apart, 7% of
+this file. The limit is now 12.6 ms.
 
 ## Speed on a phone
 
@@ -69,7 +95,8 @@ Per pass at 720p, from the run that stayed at full speed the longest:
 **The phone often does not run at full speed.** The new engine is so light that the
 phone lowers the clock even when frames are made back to back. Over all frames the
 720p median was 3.4 ms in the best run and 5.2 to 7.6 ms in the other six. The old
-engine kept the clock up by being heavy.
+engine kept the clock up by being heavy. In a later session of six runs the phone kept
+the clock higher, and the median over all frames was 2.9 to 3.2 ms.
 
 ### Playback
 
@@ -113,8 +140,8 @@ The phone never reported a raised thermal status.
 
 **Heat at full GPU speed is still not tested.** This run was at the low GPU clock that
 the phone picks for playback, so it says nothing about ten minutes at full speed. The
-older run (`docs/endurance_720p.csv`) was at a low clock too. Real game footage and
-other phones have not been tested either.
+older run (`docs/endurance_720p.csv`) was at a low clock too. Other phones
+have not been tested either.
 
 ## How it works
 
@@ -128,8 +155,8 @@ other phones have not been tested either.
    vector `v` where `A(x - t*v)` matches `B(x + (1-t)*v)`. Start on the smallest
    copy and refine on each larger one. The finest level tries 8 vectors per block.
 4. **Vector median** (`median.comp`): drops lone wrong vectors. It also counts blocks
-   that match nothing: if they are over 15%, it is a scene cut and a real frame is
-   shown instead of a guess.
+   that point somewhere else than their neighbours: if they are over 29.5%, it is a
+   scene cut and a real frame is shown instead of a guess.
 5. **Warp** (`warp.comp`): each group of 2x2 pixels picks the best nearby vector, then
    every pixel mixes both frames, trusting a side less if it is covered, off screen
    or under the HUD.

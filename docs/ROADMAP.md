@@ -35,7 +35,12 @@ the next phase on a failed gate.
 - Performance hints: not supported by this phone, no session is given.
 - Decided: the low GPU clock in playback stays. About 9.8 ms per frame is enough for
   60 to 120 fps video and it saves battery.
-- Open: heat at full GPU speed, real game footage, other phones.
+- Real gameplay (29 s of Dead Trigger 2, 30 to 60 fps): 28.0 dB, blend 23.7. About
+  level with OpenCV DIS flow, not better. It exposed two bugs, both fixed: fast turns
+  were taken for scene cuts, and the player skipped frame pairs with short gaps. The
+  recording now plays at 58 generated frames per second.
+- Open: heat at full GPU speed, HUD parts that tear over a moving background in the
+  fastest turns, more games, other phones.
 
 ## Phase 3: live mode for offline games and emulators
 - Screen capture in, overlay out, touch passes through to the game.
