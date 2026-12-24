@@ -24,7 +24,7 @@ What we changed is listed under [Credits](#credits).
 | | Measured |
 |---|---|
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
-| Quality, 30 to 60 fps, two real games | 28.0 and 28.1 dB, about level with DIS flow, 3.9 to 4.3 dB above blending |
+| Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
 | Speed at 720p, full GPU speed | 2.9 to 3.4 ms per frame on a Mali-G610 MC6, the goal is under 4 ms |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
@@ -59,6 +59,7 @@ one differ by more than 1.0 of 255 on average:
 |---|---|---|---|---|
 | Dead Trigger 2, 29 s | 817 of 874 | 21.7 dB | 23.7 dB | **28.0 dB** |
 | Third Person Shooter Demo, 32 s | 960 of 960 | 21.8 dB | 24.1 dB | **28.1 dB** |
+| BGMI, training ground, 42 s | 1258 of 1258 | 23.8 dB | 25.7 dB | **27.1 dB** |
 
 OpenCV DIS flow was run on every fifth pair only. On the same pairs:
 
@@ -66,6 +67,7 @@ OpenCV DIS flow was run on every fifth pair only. On the same pairs:
 |---|---|---|
 | Dead Trigger 2 | 28.2 dB | 28.1 dB |
 | Third Person Shooter Demo | 27.8 dB | 28.1 dB |
+| BGMI | 27.3 dB | 27.1 dB |
 
 **So on real footage MidFrame is about level with DIS flow, not better.**
 
@@ -74,14 +76,18 @@ OpenCV DIS flow was run on every fifth pair only. On the same pairs:
   looks at how much neighbouring blocks disagree, not at how badly they match.
 - The new check still fires too often in very fast turns: on 6 of 960 pairs of the Third Person
   Shooter Demo, which has no cuts at all.
+- BGMI gains the least over blending, 1.4 dB, and on 331 of its 1258 pairs blending is better. The
+  scene cut check fired 7 times there, all of them real cuts, when the scope closes.
 - Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
   clip at the top, the thin rings of the touch controls break up in some generated frames.
 - The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
-- One recording per game. The full recordings are not in this repo, and Dead Trigger 2's art
-  belongs to the studio.
+- One recording per game. The full recordings are not in this repo, and the art of Dead Trigger 2
+  and BGMI belongs to their studios.
+- MidFrame never opened, captured or ran over BGMI. Only a recording made with the phone's own
+  recorder was scored, on a computer. This project is not affiliated with its publisher.
 - Measured with `bench/gameplay.py recording.mp4`, with `--start 10.077` for Dead Trigger 2 and
-  `--start 6 --end 38.5` for the other one. The rest of that file shows the recorder's timer and
-  the phone's own menus.
+  `--start 6 --end 38.5` for the Third Person Shooter Demo and `--start 6 --end 48.5` for BGMI. The
+  rest of those two files shows the recorder's timer and the phone's own menus.
 
 How the Third Person Shooter Demo ran on the phone: 3D at 60% of the screen resolution, glow on,
 shadows and baked lighting off. The scored part has 59.1 new pictures per second, and no second

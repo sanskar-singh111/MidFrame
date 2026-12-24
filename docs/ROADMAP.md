@@ -42,6 +42,9 @@ the next phase on a failed gate.
 - Second game (32 s of the Godot Third Person Shooter Demo, 30 to 60 fps): 28.1 dB, blend 24.1,
   again about level with DIS flow. The scene cut check fired on 6 of 960 pairs, all in very
   fast turns and all wrong.
+- Third game (42 s of a BGMI recording, 30 to 60 fps, scored on a computer): 27.1 dB, blend 25.7,
+  DIS flow about level. All 7 scene cuts it found are real.
+- Open: find out why blending wins on 26% of the BGMI pairs. In the other two games it is 10 to 13%.
 - Open: heat at full GPU speed, HUD parts that tear over a moving background and false scene
   cuts in the fastest turns, more games, other phones.
 
