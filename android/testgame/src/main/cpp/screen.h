@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <functional>
 
 #include "stalls.h"
 
@@ -46,7 +47,11 @@ public:
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, p.texture);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        overlay();
     }
+    // What belongs on top of every picture, real or generated.
+    std::function<void()> overlay = [] {};
+
     // Waits until the display gives a buffer back. False if the screen is gone.
     bool swap(const Picture& p) {
         EGLuint64KHR id = 0;

@@ -219,6 +219,10 @@ struct Game {
             scene.setup(*play, build);
             hud.setup(build);
             glBindVertexArray(vao);
+            inGame.screen.overlay = [this] {
+                hud.draw();
+                glBindVertexArray(vao);
+            };
             glFinish();  // so that the first frame does not have to wait for all this
             inGame.stalls.open(logPath.substr(0, logPath.rfind('/') + 1) + "stalls.csv");
             return true;
@@ -273,7 +277,7 @@ struct Game {
         drawRects();
     }
 
-    // The 3D scene, "t" seconds after the start.
+    // The 3D scene, "t" seconds after the start, and what the HUD over it will show.
     void drawScene(double t) {
         play->step(t);
         if (t < readAt || t - readAt >= 0.5) {  // a number that changes all the time cannot be read
@@ -287,7 +291,7 @@ struct Game {
         readout.longestStall = inGame.stalls.longestSeconds();
         glViewport(0, 0, w, h);
         scene.draw(*play, w, h);
-        hud.draw(*play, readout, hudWidth);
+        hud.update(*play, readout, hudWidth);
         glBindVertexArray(vao);
     }
 

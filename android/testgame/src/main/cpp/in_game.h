@@ -73,7 +73,8 @@ public:
         engine_.destroy();
     }
 
-    // Before the game draws a frame. Everything in the texture is drawn over.
+    // Before the game draws a frame, without its HUD: that is the screen's overlay. Everything
+    // in the texture is drawn over.
     void begin() {
         timer_.begin("game");
         glBindFramebuffer(GL_FRAMEBUFFER, fbos_[slot_]);

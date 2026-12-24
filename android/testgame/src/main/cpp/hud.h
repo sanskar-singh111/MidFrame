@@ -1,5 +1,9 @@
 // The 2D layer over the 3D scene. Everything is a box with round corners, a ring or a thick
 // line, all in one call. Positions are in HUD units, 720 from top to bottom.
+//
+// It is drawn over every picture just before the screen gets it, and MidFrame never sees it.
+// It stands still while the scene moves behind it, so a picture made from both would show
+// torn edges and doubled things behind the panels.
 #pragma once
 #include <GLES3/gl31.h>
 
@@ -34,7 +38,8 @@ public:
         }
     }
 
-    void draw(const Play& play, const Readout& r, float width) {
+    // Once per game frame, what the HUD shows now.
+    void update(const Play& play, const Readout& r, float width) {
         width_ = width;
         shapes_.clear();
         map(play);
@@ -44,13 +49,16 @@ public:
         controls(play);
         ammo(play);
         notes(play, r);
-        glUseProgram(program_);
-        glUniform2f(glGetUniformLocation(program_, "uSize"), width, kHudHeight);
-        glBindVertexArray(vao_);
         glBindBuffer(GL_ARRAY_BUFFER, buffer_);
         glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(shapes_.size() * sizeof(Shape)), shapes_.data(), GL_STREAM_DRAW);
+    }
+    // Over the picture that is bound, as often as there are pictures.
+    void draw() const {
+        glUseProgram(program_);
+        glUniform2f(glGetUniformLocation(program_, "uSize"), width_, kHudHeight);
+        glBindVertexArray(vao_);
         glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);  // the window stays opaque
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(shapes_.size()));
         glDisable(GL_BLEND);
     }
