@@ -1,5 +1,5 @@
 // MidFrame inside the game: two textures for the game to draw into, the engine that reads
-// them directly, and the thread that shows both kinds of frames in turn.
+// them directly, and both kinds of frames shown in turn.
 #pragma once
 #include <android/asset_manager.h>
 #include <android/log.h>
@@ -7,6 +7,7 @@
 #include <string>
 
 #include "../../../../../engine/engine.h"
+#include "frame_timer.h"
 #include "screen.h"
 
 class InGame {
@@ -44,70 +45,67 @@ public:
             glBindBuffer(GL_COPY_WRITE_BUFFER, b);
             glBufferData(GL_COPY_WRITE_BUFFER, 8, nullptr, GL_STREAM_READ);
         }
-        timer_.init(false);
+        timer_.init();
         return true;
     }
     float cutFraction() const { return engine_.config().cutFraction; }
-    // While the context is still there.
-    void close() {
-        screen.stop();
+    // While the context is still there. Writes down what is still open.
+    void close(FILE* log) {
+        collect(log, true);
         engine_.destroy();
     }
 
     // Before the game draws a frame. Everything in the texture is drawn over.
-    bool begin() {
-        if (!screen.waitDrawn(usedBy_[slot_])) return false;
+    void begin() {
         timer_.begin("game");
         glBindFramebuffer(GL_FRAMEBUFFER, fbos_[slot_]);
         glClear(GL_COLOR_BUFFER_BIT);
-        return true;
     }
-    // After it. With MidFrame on, the frame between this one and the last goes to the screen first.
-    bool end(int64_t tickNs, int64_t refreshNs, bool on, FILE* log) {
+    // After it. With MidFrame on, the frame between this one and the last goes to the screen
+    // first. The system shows one per refresh. False if the screen is gone.
+    bool end(int64_t tickNs, bool on, FILE* log) {
         timer_.end();
-        glFlush();  // the GPU can start now
+        glFlush();  // the GPU can start now, otherwise it waits for the first swap
         if (on) {
-            if (!screen.waitDrawn(madeUsedBy_)) return false;
             timer_.begin("midframe");
             engine_.pushFrame(textures_[slot_]);
-            const GLuint made = hasPrevious_ && !catchUp(refreshNs) ? engine_.generate(0.5f).texture : 0;
+            glFlush();
+            const GLuint made = hasPrevious_ ? engine_.generate(0.5f).texture : 0;
             timer_.end();
+            glFlush();
             if (made) {
-                const GLuint counts = copyCounts();
-                madeUsedBy_ = screen.put({made, true, tickNs, counts, fence()});
+                const Picture between = {made, true, tickNs, copyCounts()};
+                draw(between);
+                if (!screen.swap(between)) return false;
             }
         }
-        usedBy_[slot_] = screen.put({textures_[slot_], false, tickNs, 0, fence()});
+        const Picture frame = {textures_[slot_], false, tickNs, 0};
+        draw(frame);
+        timer_.endFrame();
+        glFlush();
         // While MidFrame is off the engine gets nothing new, so the game keeps to one texture
         // and leaves the engine's latest one alone.
         if (on) slot_ ^= 1;
         hasPrevious_ = on;
-
-        timer_.endFrame();
-        timer_.collect(false);
-        for (const auto& [name, values] : timer_.take())
-            for (float ms : values) fprintf(log, "gpu,%s,%.3f\n", name.c_str(), ms);
-        return true;
+        // The next swap waits for the display anyway, and once it is back the next game frame
+        // has to start at once. So this is the time for the log.
+        collect(log, false);
+        return screen.swap(frame);
     }
 
     Screen screen;
 
 private:
-    // A picture that is done too late delays all that follow, because each one gets a refresh.
-    // Leaving out one generated frame brings them back. Not again until that can be seen.
-    bool catchUp(int64_t refreshNs) {
-        if (sinceSkip_++ < 8 || screen.delayNs() < int64_t(kMostRefreshes * double(refreshNs))) return false;
-        sinceSkip_ = 0;
-        return true;
+    void draw(const Picture& p) {
+        timer_.begin("to screen");
+        screen.draw(p);
+        timer_.end();
     }
-    static constexpr double kMostRefreshes = 5.4;  // normal are just under 5, one more is late
-    int sinceSkip_ = 0;
+    void collect(FILE* log, bool all) {
+        screen.collect(log, all);
+        timer_.collect(log, all);
+    }
 
-    static GLsync fence() {
-        GLsync f = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        glFlush();
-        return f;
-    }
     // The engine leaves its counts bound here. They are copied for each frame and read once
     // the frame is on the screen, because reading them at once would stop the game and wait.
     GLuint copyCounts() {
@@ -122,9 +120,8 @@ private:
 
     static constexpr int kCounts = 64;  // more than Screen::kMostWaiting
     midframe::Engine engine_;
-    GpuTimer timer_;
+    FrameTimer timer_;
     GLuint textures_[2] = {0, 0}, fbos_[2] = {0, 0}, counts_[kCounts] = {};
-    uint64_t usedBy_[2] = {0, 0}, madeUsedBy_ = 0;
     unsigned nextCounts_ = 0;
     int slot_ = 0;
     bool hasPrevious_ = false;

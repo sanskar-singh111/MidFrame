@@ -12,6 +12,7 @@
 #include <android/looper.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#include <sys/resource.h>
 
 #include <atomic>
 #include <cmath>
@@ -240,8 +241,7 @@ struct Game {
             glUseProgram(copy);
             glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
             if (!inGame.setup(assets, w, h)) return false;
-            glFinish();  // the other thread uses the program
-            inGame.screen.start(display, config, context, window, copy, inGame.cutFraction(), log);
+            inGame.screen.open(display, surface, window, copy, inGame.cutFraction());
             return true;
         }
         glGenTextures(1, &texture);
@@ -323,9 +323,9 @@ struct Game {
         }
     }
 
-    // If this thread wakes up after the next refresh signal, the callback still carries the
-    // old time. This gives the last signal that has passed, so a game frame starts a little
-    // late instead of one whole refresh late.
+    // Swapping can hold this thread until after the next refresh signal. Its callback then
+    // comes late and still carries the old time. This gives the last signal that has passed,
+    // so a game frame starts a little late instead of one whole refresh late.
     int64_t latestRefresh(int64_t signal) {
         const int64_t step = signal - lastSignal;
         lastSignal = signal;
@@ -356,11 +356,10 @@ struct Game {
         lastNs = now;
         if (!firstNs) firstNs = now;
         if (mode == kMidFrame) {
-            if (inGame.begin()) {
-                draw(float(double(now - firstNs) * 1e-9), w, h);
-                if (inGame.end(now, period, midframeOn, log)) return;
-            }
-            stop = true;
+            inGame.begin();
+            draw(float(double(now - firstNs) * 1e-9), w, h);
+            if (!inGame.end(now, midframeOn, log)) stop = true;
+            if (++frame % 60 == 0) fflush(log);
             return;
         }
         drawFrame(float(double(now - firstNs) * 1e-9));
@@ -377,18 +376,16 @@ struct Game {
     static void vsync(int64_t now, void* self) { static_cast<Game*>(self)->onVsync(now); }
 
     void run() {
-        if (mode == kMidFrame) setpriority(PRIO_PROCESS, 0, kDrawingPriority);
+        if (mode == kMidFrame) setpriority(PRIO_PROCESS, 0, -8);  // what Android calls "urgent display"
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         eglInitialize(display, nullptr, nullptr);
         const EGLint want[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
-                               EGL_SURFACE_TYPE, EGL_WINDOW_BIT | (mode == kMidFrame ? EGL_PBUFFER_BIT : 0), EGL_NONE};
+                               EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_NONE};
         EGLint n = 0;
         eglChooseConfig(display, want, &config, 1, &n);
         const EGLint version[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, mode == kMidFrame ? 1 : 0, EGL_NONE};
         context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
-        // With MidFrame the window belongs to the thread in screen.h, here is only a stand-in.
-        const EGLint tiny[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
-        surface = mode == kMidFrame ? eglCreatePbufferSurface(display, config, tiny) : eglCreateWindowSurface(display, config, window, nullptr);
+        surface = eglCreateWindowSurface(display, config, window, nullptr);
         log = fopen(logPath.c_str(), "a");
         if (n > 0 && log && surface != EGL_NO_SURFACE && eglMakeCurrent(display, surface, surface, context)) {
             if (mode != kMidFrame && strstrExt("EGL_ANDROID_get_frame_timestamps") && eglSurfaceAttrib(display, surface, EGL_TIMESTAMPS_ANDROID, EGL_TRUE)) {
@@ -405,7 +402,7 @@ struct Game {
             AChoreographer_postFrameCallback64(choreographer, vsync, this);
             while (!stop) ALooper_pollOnce(50, nullptr, nullptr, nullptr);
             collect(0);
-            inGame.close();
+            if (mode == kMidFrame) inGame.close(log);
         }
         if (log) fclose(log);
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
