@@ -10,6 +10,8 @@
 #include <cstring>
 #include <deque>
 
+#include "stalls.h"
+
 struct Picture {
     GLuint texture;
     bool generated;
@@ -21,7 +23,8 @@ class Screen {
 public:
     // The surface must be current. The program draws a texture over the whole window, its
     // uRect is set already.
-    void open(EGLDisplay display, EGLSurface surface, int w, int h, GLuint program, float cutFraction) {
+    void open(EGLDisplay display, EGLSurface surface, int w, int h, GLuint program, float cutFraction, StallLog* stalls) {
+        stalls_ = stalls;
         display_ = display;
         surface_ = surface;
         w_ = w;
@@ -57,6 +60,16 @@ public:
     // none yet. This is known a few frames later.
     int64_t delayNs() const { return delayNs_; }
 
+    // Different pictures that were on the screen in the last second we know about, by the
+    // system's own times. A generated frame that only repeats a real one does not count.
+    // -1 before the first second is over.
+    int shownPerSecond(bool generated) const {
+        if (!fullSecond_) return -1;
+        int n = 0;
+        for (const Shown& s : shown_) n += s.generated == generated;
+        return n;
+    }
+
     // One line per picture: "game" or "generated", when the game began the frame, when the
     // picture was given to the system, done on the GPU and on the screen, and 1 if it was a
     // scene cut, which means that the engine showed a real frame again. Times are in ns, -1
@@ -68,8 +81,14 @@ public:
             EGLnsecsANDROID t[3] = {-3, -3, -3};
             if (!frameTimes_ || !frameTimes_(display_, surface_, s.id, 3, what, t)) eglGetError();
             if (t[2] == EGL_TIMESTAMP_PENDING_ANDROID && !all && sent_.size() < kMostWaiting) break;
+            const bool cut = isCut(s.picture.counts);
+            if (t[2] > 0) {
+                stalls_->shown(t[2]);
+                if (!cut) shown_.push_back({t[2], s.picture.generated});
+                for (; !shown_.empty() && shown_.front().atNs <= t[2] - 1'000'000'000; shown_.pop_front()) fullSecond_ = true;
+            }
             fprintf(log, "%s,%lld,%lld,%lld,%lld,%d\n", s.picture.generated ? "generated" : "game", static_cast<long long>(s.picture.tickNs),
-                    static_cast<long long>(t[0]), static_cast<long long>(t[1]), static_cast<long long>(t[2]), isCut(s.picture.counts));
+                    static_cast<long long>(t[0]), static_cast<long long>(t[1]), static_cast<long long>(t[2]), cut);
             if (!s.picture.generated && t[2] > 0) delayNs_ = t[2] - s.picture.tickNs;
             sent_.pop_front();
         }
@@ -79,6 +98,7 @@ public:
 
 private:
     struct Sent { Picture picture; EGLuint64KHR id; };
+    struct Shown { int64_t atNs; bool generated; };
 
     // The same test as in warp.comp. The picture is on the screen already, so nothing waits.
     bool isCut(GLuint counts) const {
@@ -100,5 +120,8 @@ private:
     PFNEGLGETNEXTFRAMEIDANDROIDPROC nextFrameId_ = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimes_ = nullptr;
     std::deque<Sent> sent_;
+    std::deque<Shown> shown_;
+    bool fullSecond_ = false;
+    StallLog* stalls_ = nullptr;
     int64_t delayNs_ = 0;
 };

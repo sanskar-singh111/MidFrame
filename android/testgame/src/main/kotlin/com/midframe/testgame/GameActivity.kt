@@ -30,6 +30,8 @@ import kotlin.math.hypot
  *   --ez gate true             a different frame for every refresh at 120 Hz, no MidFrame
  *   --ez midframe true|false   60 fps with MidFrame built in, switched on or off
  *   --ez long true             with midframe: a 10 minute run that starts when the cable is pulled
+ *
+ * While it runs, --ei hang 1500 makes it stand still for 1500 ms, to test stalls.csv.
  */
 class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private companion object {
@@ -43,7 +45,9 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private external fun start(surface: Surface, log: String, mode: Int, assets: AssetManager): Long
     private external fun setMidFrame(on: Boolean)
     private external fun setSecondsLeft(seconds: Int)
-    private external fun press(x: Float, y: Float): Int
+    private external fun isOn(game: Long, surface: Surface, w: Int, h: Int): Boolean
+    private external fun hang(ms: Int)
+    private external fun touch(game: Long, finger: Int, what: Int, x: Float, y: Float): Int
     private external fun stop(game: Long)
     private external fun count(tap: Int, swipe: Int, two: Int)
 
@@ -63,7 +67,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private fun file(name: String) = File(getExternalFilesDir(null), name)
 
     private fun readIntent() {
-        for (name in listOf("frames.csv", "touches.csv", "state.csv")) file(name).delete()
+        for (name in listOf("frames.csv", "touches.csv", "state.csv", "stalls.csv")) file(name).delete()
         mode = when {
             intent.getBooleanExtra("gate", false) -> GATE
             intent.hasExtra("midframe") || intent.component?.shortClassName == ".MidFrameGame" -> MIDFRAME
@@ -103,6 +107,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
             surface?.let { startGame(it) }  // else surfaceChanged is still to come
             return
         }
+        intent.getIntExtra("hang", 0).let { if (it > 0) hang(it) }
         if (!intent.getBooleanExtra("freeze", false) || game == 0L) return
         stopGame()
         file("touches.csv").appendText("${System.nanoTime()},frozen,0,clear\n")
@@ -111,6 +116,8 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     override fun surfaceCreated(holder: SurfaceHolder) {}
     override fun surfaceRedrawNeeded(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+        // Android also calls this when nothing has changed, for example after a new intent.
+        if (game != 0L && isOn(game, holder.surface, w, h)) return
         stopGame()
         startGame(holder.surface)
     }
@@ -164,7 +171,27 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
         }
     }
 
+    /** Hands all fingers to the 3D scene. True if one of them pressed the MidFrame button. */
+    private fun play(e: MotionEvent): Boolean {
+        val view = window.decorView
+        fun send(i: Int, what: Int) = touch(game, e.getPointerId(i), what, e.getX(i) / view.width, e.getY(i) / view.height)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> send(e.actionIndex, 0)
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) send(i, 1)
+            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) send(i, 3)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val pressed = send(e.actionIndex, 2)
+                if (pressed < 0) return false
+                midframe = pressed == 1
+                file("touches.csv").appendText("${System.nanoTime()},button,$pressed,clear\n")
+                return e.actionMasked == MotionEvent.ACTION_UP
+            }
+        }
+        return false
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (mode == MIDFRAME && game != 0L && play(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.x
@@ -177,13 +204,6 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val kind = if (e.actionMasked == MotionEvent.ACTION_CANCEL) "cancelled"
                     else if (fingers > 1) "two" else if (moved) "swipe" else "tap"
-                val view = window.decorView
-                val pressed = if (mode == MIDFRAME && kind == "tap") press(e.x / view.width, e.y / view.height) else -1
-                if (pressed >= 0) {
-                    midframe = pressed == 1
-                    file("touches.csv").appendText("${System.nanoTime()},button,$pressed,clear\n")
-                    return true
-                }
                 listOf("tap", "swipe", "two").indexOf(kind).let { if (it >= 0) counts[it]++ }
                 count(counts[0], counts[1], counts[2])
                 // Games may refuse touches that Android marks as covered, so log the marks too.

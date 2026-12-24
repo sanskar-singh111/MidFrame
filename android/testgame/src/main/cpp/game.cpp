@@ -1,8 +1,9 @@
 // A small game stand-in: 60 frames per second, things that move, a still HUD, and the
 // frame number as blocks. Logs when each frame really reached the screen.
 // In gate mode it draws a different frame for every refresh instead, to see if the phone
-// shows 120 per second when the game itself delivers them. In MidFrame mode it draws 60,
-// MidFrame builds the frames in between and the game shows both in turn.
+// shows 120 per second when the game itself delivers them. In MidFrame mode it draws 60 frames
+// of a 3D scene (play.h, world.h, hud.h), MidFrame builds the frames in between and the game
+// shows both in turn.
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
@@ -19,11 +20,15 @@
 #include <cstdio>
 #include <ctime>
 #include <deque>
+#include <memory>
 #include <string>
 #include <thread>
 
 #include "frame_code.h"
+#include "hud.h"
 #include "in_game.h"
+#include "play.h"
+#include "world.h"
 
 namespace {
 
@@ -93,20 +98,8 @@ struct Counts { std::atomic<int> tap{0}, swipe{0}, two{0}; } counts;
 
 enum Mode { kPlain = 0, kGate = 1, kMidFrame = 2 };
 std::atomic<bool> midframeOn{true};
+std::atomic<int> hangMs{0};        // stand still once for this long, to test the stall log
 std::atomic<int> secondsLeft{-1};  // of the 10 minute run: -1 no such run, -2 waiting for the cable to be pulled
-
-// The on/off button, as fractions of the picture from the top left.
-constexpr float kButtonLeft = 0.70f, kButtonTop = 0.72f, kButtonWidth = 0.26f, kButtonHeight = 0.14f;
-
-// 5x7 dots per letter, one number per row, the left dot is 16.
-struct Letter { char c; unsigned char rows[7]; };
-constexpr Letter kLetters[] = {
-    {'A', {14, 17, 17, 31, 17, 17, 17}}, {'B', {30, 17, 17, 30, 17, 17, 30}}, {'C', {14, 17, 16, 16, 16, 17, 14}},
-    {'D', {30, 17, 17, 17, 17, 17, 30}}, {'E', {31, 16, 16, 30, 16, 16, 31}}, {'F', {31, 16, 16, 30, 16, 16, 16}},
-    {'G', {14, 17, 16, 23, 17, 17, 14}}, {'I', {14, 4, 4, 4, 4, 4, 14}},      {'L', {16, 16, 16, 16, 16, 16, 31}},
-    {'M', {17, 27, 21, 21, 17, 17, 17}}, {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
-    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'R', {30, 17, 17, 30, 20, 18, 17}}, {'U', {17, 17, 17, 17, 17, 17, 14}},
-};
 
 struct Game {
     ANativeWindow* window;
@@ -114,8 +107,16 @@ struct Game {
     Mode mode = kPlain;
     AAssetManager* assets = nullptr;
     InGame inGame;
+    std::unique_ptr<Play> play;
+    World scene;
+    Hud hud;
+    float hudWidth = 0;
+    Readout readout;
+    double readAt = 0;
     std::atomic<bool> stop{false};
     std::thread thread;
+
+    int windowW = 0, windowH = 0;  // when the game started
 
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
@@ -168,33 +169,6 @@ struct Game {
         rects.clear();
     }
 
-    // Text of height h, dots next to each other in one piece.
-    void text(const char* s, float x, float y, float h) const {
-        const float dy = h / 7, dx = dy * float(ANativeWindow_getHeight(window)) / float(ANativeWindow_getWidth(window));
-        for (; *s; s++, x += dx * 6)
-            for (const Letter& l : kLetters)
-                if (l.c == *s)
-                    for (int row = 0; row < 7; row++)
-                        for (int i = 0; i < 5; i++) {
-                            int n = 0;
-                            while (i + n < 5 && l.rows[row] >> (4 - i - n) & 1) n++;
-                            if (n) rect(x + dx * float(i), y + dy * float(row), dx * float(n), dy, 1, 1, 1);
-                            i += n;
-                        }
-    }
-
-    void midframeHud() const {
-        const bool on = midframeOn;
-        rect(kButtonLeft, kButtonTop, kButtonWidth, kButtonHeight, on ? 0.10f : 0.30f, on ? 0.45f : 0.30f, on ? 0.20f : 0.32f);
-        text(on ? "MIDFRAME ON" : "MIDFRAME OFF", kButtonLeft + 0.02f, kButtonTop + 0.045f, 0.05f);
-        const int left = secondsLeft;
-        if (left == -1) return;
-        rect(0.30f, 0.12f, 0.40f, 0.14f, 0.1f, 0.12f, 0.15f);
-        if (left == -2) text("UNPLUG CABLE", 0.34f, 0.16f, 0.06f);
-        else if (left == 0) text("DONE PLUG IN", 0.34f, 0.16f, 0.06f);
-        else number(left, 3, 0.45f, 0.14f, 0.10f);
-    }
-
     // Seven bars per digit, like an old clock.
     void number(int value, int digits, float x, float y, float h) const {
         static const int bars[10] = {0x77, 0x24, 0x5D, 0x6D, 0x2E, 0x6B, 0x7B, 0x25, 0x7F, 0x6F};
@@ -239,7 +213,14 @@ struct Game {
             glUseProgram(copy);
             glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
             if (!inGame.setup(assets, w, h)) return false;
-            inGame.screen.open(display, surface, w, h, copy, inGame.cutFraction());
+            inGame.screen.open(display, surface, w, h, copy, inGame.cutFraction(), &inGame.stalls);
+            hudWidth = kHudHeight * float(w) / float(h);
+            const auto build = [](const char* vertex, const char* fragment) { return program(fragment, vertex); };
+            scene.setup(*play, build);
+            hud.setup(build);
+            glBindVertexArray(vao);
+            glFinish();  // so that the first frame does not have to wait for all this
+            inGame.stalls.open(logPath.substr(0, logPath.rfind('/') + 1) + "stalls.csv");
             return true;
         }
         glGenTextures(1, &texture);
@@ -288,9 +269,26 @@ struct Game {
             for (int dot = 0; dot <= i; dot++) rect(0.79f + 0.012f * float(dot), y + 0.04f, 0.008f, 0.016f, 0.9f, 0.8f, 0.2f);
             number(shown[i], 3, 0.84f, y, 0.10f);
         }
-        if (mode == kMidFrame) midframeHud();
-        else frameNumber();
+        frameNumber();
         drawRects();
+    }
+
+    // The 3D scene, "t" seconds after the start.
+    void drawScene(double t) {
+        play->step(t);
+        if (t < readAt || t - readAt >= 0.5) {  // a number that changes all the time cannot be read
+            readAt = t;
+            readout.game = inGame.screen.shownPerSecond(false);
+            readout.generated = inGame.screen.shownPerSecond(true);
+        }
+        readout.midframe = midframeOn;
+        readout.secondsLeft = secondsLeft;
+        readout.stalls = inGame.stalls.count();
+        readout.longestStall = inGame.stalls.longestSeconds();
+        glViewport(0, 0, w, h);
+        scene.draw(*play, w, h);
+        hud.draw(*play, readout, hudWidth);
+        glBindVertexArray(vao);
     }
 
     void frameNumber() const {
@@ -354,10 +352,14 @@ struct Game {
         lastNs = now;
         if (!firstNs) firstNs = now;
         if (mode == kMidFrame) {
+            inGame.stalls.doing("drawing the game");
+            if (const int ms = hangMs.exchange(0)) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
             inGame.begin();
-            draw(float(double(now - firstNs) * 1e-9), w, h);
+            drawScene(double(now - firstNs) * 1e-9);
             if (!inGame.end(now, period, midframeOn, log)) stop = true;
             if (++frame % 60 == 0) fflush(log);
+            inGame.stalls.frameDone();
+            inGame.stalls.doing("waiting for the screen's next refresh");
             return;
         }
         drawFrame(float(double(now - firstNs) * 1e-9));
@@ -408,6 +410,7 @@ struct Game {
             AChoreographer_postFrameCallback64(choreographer, vsync, this);
             while (!stop) ALooper_pollOnce(50, nullptr, nullptr, nullptr);
             collect(0);
+            inGame.stalls.close();
             if (mode == kMidFrame) inGame.close(log);
         }
         if (log) fclose(log);
@@ -429,8 +432,11 @@ struct Game {
 JNI(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring path, jint mode, jobject assets) {
     Game* g = new Game;
     g->mode = Mode(mode);
+    if (g->mode == kMidFrame) g->play = std::make_unique<Play>();
     g->assets = AAssetManager_fromJava(env, assets);  // the activity keeps it alive
     g->window = ANativeWindow_fromSurface(env, surface);
+    g->windowW = ANativeWindow_getWidth(g->window);
+    g->windowH = ANativeWindow_getHeight(g->window);
     const char* p = env->GetStringUTFChars(path, nullptr);
     g->logPath = p;
     env->ReleaseStringUTFChars(path, p);
@@ -443,11 +449,23 @@ JNI(void, stop)(JNIEnv*, jobject, jlong handle) {
     g->thread.join();
     delete g;
 }
+// If the game already draws on exactly this surface.
+JNI(jboolean, isOn)(JNIEnv* env, jobject, jlong handle, jobject surface, jint w, jint h) {
+    const Game* g = reinterpret_cast<Game*>(handle);
+    ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
+    const bool same = window == g->window && w == g->windowW && h == g->windowH;
+    if (window) ANativeWindow_release(window);
+    return same;
+}
 JNI(void, setMidFrame)(JNIEnv*, jobject, jboolean on) { midframeOn = on; }
 JNI(void, setSecondsLeft)(JNIEnv*, jobject, jint seconds) { secondsLeft = seconds; }
-// Switches MidFrame if the tap was on the button. Returns 1 or 0 for the new state, -1 for a miss.
-JNI(jint, press)(JNIEnv*, jobject, jfloat x, jfloat y) {
-    if (x < kButtonLeft || x > kButtonLeft + kButtonWidth || y < kButtonTop || y > kButtonTop + kButtonHeight) return -1;
+JNI(void, hang)(JNIEnv*, jobject, jint ms) { hangMs = ms; }
+// A finger on the 3D scene, at a place in fractions of the screen. Switches MidFrame if it let go of
+// the button. Returns 1 or 0 for the new state then, else -1.
+JNI(jint, touch)(JNIEnv*, jobject, jlong handle, jint id, jint what, jfloat x, jfloat y) {
+    Game* g = reinterpret_cast<Game*>(handle);
+    const float width = kHudHeight * float(g->windowW) / float(g->windowH);
+    if (!g->play || !g->play->touch(id, Play::Touch(what), x * width, y * kHudHeight, width)) return -1;
     return (midframeOn = !midframeOn) ? 1 : 0;
 }
 JNI(void, count)(JNIEnv*, jobject, jint tap, jint swipe, jint two) {
