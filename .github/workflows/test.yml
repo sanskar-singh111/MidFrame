@@ -14,10 +14,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      # Keeps only what Gradle downloads. Its other folders also hold build results.
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
+          cache-path: ~/.gradle/caches/modules-2
+          cache-jdk: false
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
       - run: cd android && ./gradlew --no-daemon :app:assembleRelease :app:assembleLivetest :testgame:assembleRelease
       - run: python3 android/check_apk.py android/app/build/outputs/apk/release/app-release.apk
