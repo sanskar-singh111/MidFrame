@@ -53,6 +53,10 @@ public:
         return true;
     }
 
+    // How long the last game frame we know about took from its beginning to the screen, 0 if
+    // none yet. This is known a few frames later.
+    int64_t delayNs() const { return delayNs_; }
+
     // One line per picture: "game" or "generated", when the game began the frame, when the
     // picture was given to the system, done on the GPU and on the screen, and 1 if it was a
     // scene cut, which means that the engine showed a real frame again. Times are in ns, -1
@@ -66,6 +70,7 @@ public:
             if (t[2] == EGL_TIMESTAMP_PENDING_ANDROID && !all && sent_.size() < kMostWaiting) break;
             fprintf(log, "%s,%lld,%lld,%lld,%lld,%d\n", s.picture.generated ? "generated" : "game", static_cast<long long>(s.picture.tickNs),
                     static_cast<long long>(t[0]), static_cast<long long>(t[1]), static_cast<long long>(t[2]), isCut(s.picture.counts));
+            if (!s.picture.generated && t[2] > 0) delayNs_ = t[2] - s.picture.tickNs;
             sent_.pop_front();
         }
     }
@@ -95,4 +100,5 @@ private:
     PFNEGLGETNEXTFRAMEIDANDROIDPROC nextFrameId_ = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimes_ = nullptr;
     std::deque<Sent> sent_;
+    int64_t delayNs_ = 0;
 };

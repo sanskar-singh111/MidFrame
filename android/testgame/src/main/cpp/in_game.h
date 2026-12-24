@@ -51,6 +51,7 @@ public:
     float cutFraction() const { return engine_.config().cutFraction; }
     // While the context is still there. Writes down what is still open.
     void close(FILE* log) {
+        swapWaiting();
         collect(log, true);
         engine_.destroy();
     }
@@ -63,43 +64,70 @@ public:
     }
     // After it. With MidFrame on, the frame between this one and the last goes to the screen
     // first. The system shows one per refresh. False if the screen is gone.
-    bool end(int64_t tickNs, bool on, FILE* log) {
+    //
+    // A swap can wait until the GPU is done with the picture before. So with MidFrame on, the
+    // game's own frame is drawn now but swapped in the next game frame, once the GPU has new
+    // work. Everything is shown one refresh later than it could be, but the wait no longer
+    // makes the next game frame late.
+    bool end(int64_t tickNs, int64_t refreshNs, bool on, FILE* log) {
         timer_.end();
         glFlush();  // the GPU can start now, otherwise it waits for the first swap
+        GLuint made = 0, counts = 0;
         if (on) {
             timer_.begin("midframe");
             engine_.pushFrame(textures_[slot_]);
             glFlush();
-            const GLuint made = hasPrevious_ ? engine_.generate(0.5f).texture : 0;
+            if (hasPrevious_ && !catchUp(refreshNs)) made = engine_.generate(0.5f).texture;
             timer_.end();
+            if (made) counts = copyCounts();
             glFlush();
-            if (made) {
-                const Picture between = {made, true, tickNs, copyCounts()};
-                draw(between);
-                if (!screen.swap(between)) return false;
-            }
         }
-        const Picture frame = {textures_[slot_], false, tickNs, 0};
-        draw(frame);
-        timer_.endFrame();
+        if (!swapWaiting()) return false;
+        if (made && !(draw({made, true, tickNs, counts}) && swapWaiting())) return false;
+        draw({textures_[slot_], false, tickNs, 0});
         glFlush();
+        if (!on && !swapWaiting()) return false;
         // While MidFrame is off the engine gets nothing new, so the game keeps to one texture
         // and leaves the engine's latest one alone.
         if (on) slot_ ^= 1;
         hasPrevious_ = on;
-        // The next swap waits for the display anyway, and once it is back the next game frame
-        // has to start at once. So this is the time for the log.
+        timer_.endFrame();
         collect(log, false);
-        return screen.swap(frame);
+        return true;
     }
 
     Screen screen;
 
 private:
-    void draw(const Picture& p) {
+    // Every picture gets a refresh, so one that comes too late delays all that follow. Leaving
+    // out one generated frame brings them back. If they are soon late again the phone is just
+    // slower now, and the next try has to wait twice as long.
+    bool catchUp(int64_t refreshNs) {
+        sinceSkip_++;
+        if (screen.delayNs() < int64_t(kMostRefreshes * double(refreshNs))) {
+            if (sinceSkip_ > 600) patience_ = 8;
+            return false;
+        }
+        if (sinceSkip_ < patience_) return false;
+        patience_ = patience_ < 600 ? patience_ * 2 : 1200;
+        sinceSkip_ = 0;
+        return true;
+    }
+    static constexpr double kMostRefreshes = 5.4;  // from the start of a game frame to the screen, normal are just under 5
+    int sinceSkip_ = 0, patience_ = 8;             // in game frames, more than it takes to see the effect
+
+    bool draw(const Picture& p) {
         timer_.begin("to screen");
         screen.draw(p);
         timer_.end();
+        waiting_ = p;
+        isWaiting_ = true;
+        return true;
+    }
+    bool swapWaiting() {
+        const bool swap = isWaiting_;
+        isWaiting_ = false;
+        return !swap || screen.swap(waiting_);
     }
     void collect(FILE* log, bool all) {
         screen.collect(log, all);
@@ -123,6 +151,8 @@ private:
     FrameTimer timer_;
     GLuint textures_[2] = {0, 0}, fbos_[2] = {0, 0}, counts_[kCounts] = {};
     unsigned nextCounts_ = 0;
+    Picture waiting_ = {};  // drawn, not swapped yet
+    bool isWaiting_ = false;
     int slot_ = 0;
     bool hasPrevious_ = false;
 };

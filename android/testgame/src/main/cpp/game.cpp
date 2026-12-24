@@ -356,7 +356,7 @@ struct Game {
         if (mode == kMidFrame) {
             inGame.begin();
             draw(float(double(now - firstNs) * 1e-9), w, h);
-            if (!inGame.end(now, midframeOn, log)) stop = true;
+            if (!inGame.end(now, period, midframeOn, log)) stop = true;
             if (++frame % 60 == 0) fflush(log);
             return;
         }
