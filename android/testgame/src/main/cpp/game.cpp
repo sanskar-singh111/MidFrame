@@ -1,5 +1,7 @@
 // A small game stand-in: 60 frames per second, things that move, a still HUD, and the
 // frame number as blocks. Logs when each frame really reached the screen.
+// In gate mode it draws a different frame for every refresh instead, to see if the phone
+// shows 120 per second when the game itself delivers them.
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -62,17 +64,31 @@ void main() {
 }
 )";
 
+// Puts the picture the game drew into its own texture on the screen.
+const char* kCopyFragment = R"(#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec2 vUv;
+out vec4 oColor;
+void main() { oColor = vec4(texture(uTex, vec2(vUv.x, 1.0 - vUv.y)).rgb, 1.0); }
+)";
+
 struct Counts { std::atomic<int> tap{0}, swipe{0}, two{0}; } counts;
 
 struct Game {
     ANativeWindow* window;
     std::string logPath;
+    bool gate = false;
     std::atomic<bool> stop{false};
     std::thread thread;
 
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
     GLuint color = 0, world = 0, vao = 0;
+    // Gate mode: the game draws 720 lines into this texture, as it will with MidFrame.
+    static constexpr int kLines = 720;
+    GLuint copy = 0, texture = 0, fbo = 0;
+    int w = 0, h = 0;
     PFNEGLGETNEXTFRAMEIDANDROIDPROC nextFrameId = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimes = nullptr;
     AChoreographer* choreographer = nullptr;
@@ -123,8 +139,36 @@ struct Game {
         }
     }
 
-    void draw(float t) const {
-        glViewport(0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
+    void makeTexture() {
+        h = kLines;
+        w = (ANativeWindow_getWidth(window) * h / ANativeWindow_getHeight(window) + 1) / 2 * 2;
+        copy = program(kCopyFragment);
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    }
+
+    // The game's picture at time t: straight to the screen, or by way of the texture.
+    void drawFrame(float t) const {
+        const int sw = ANativeWindow_getWidth(window), sh = ANativeWindow_getHeight(window);
+        if (!gate) return draw(t, sw, sh);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        draw(t, w, h);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, sw, sh);
+        glUseProgram(copy);
+        glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    void draw(float t, int width, int height) const {
+        glViewport(0, 0, width, height);
         glUseProgram(world);
         glUniform4f(glGetUniformLocation(world, "uRect"), 0, 0, 1, 1);
         glUniform1f(glGetUniformLocation(world, "uTime"), t);
@@ -187,10 +231,10 @@ struct Game {
             countFrom = now;
             refreshes = 0;
         }
-        if (now - lastNs < 14'000'000) return;  // every second refresh at 120 Hz
+        if (!gate && now - lastNs < 14'000'000) return;  // every second refresh at 120 Hz
         lastNs = now;
         if (!firstNs) firstNs = now;
-        draw(float(double(now - firstNs) * 1e-9));
+        drawFrame(float(double(now - firstNs) * 1e-9));
         EGLuint64KHR id = 0;
         if (nextFrameId) nextFrameId(display, surface, &id);
         if (!eglSwapBuffers(display, surface)) {
@@ -198,7 +242,7 @@ struct Game {
             return;
         }
         sent.push_back({frame++, id});
-        collect(6);
+        collect(gate ? 64 : 6);  // the gate needs to know about every frame
         if (frame % 60 == 0) fflush(log);
     }
     static void vsync(int64_t now, void* self) { static_cast<Game*>(self)->onVsync(now); }
@@ -223,6 +267,7 @@ struct Game {
             world = program(kWorldFragment);
             glGenVertexArrays(1, &vao);
             glBindVertexArray(vao);
+            if (gate) makeTexture();
             ALooper_prepare(0);
             choreographer = AChoreographer_getInstance();
             AChoreographer_postFrameCallback64(choreographer, vsync, this);
@@ -245,8 +290,9 @@ struct Game {
 
 #define JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_midframe_testgame_GameActivity_##name
 
-JNI(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring path) {
+JNI(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring path, jboolean gate) {
     Game* g = new Game;
+    g->gate = gate;
     g->window = ANativeWindow_fromSurface(env, surface);
     const char* p = env->GetStringUTFChars(path, nullptr);
     g->logPath = p;

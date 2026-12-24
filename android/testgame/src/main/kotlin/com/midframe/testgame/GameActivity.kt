@@ -14,11 +14,16 @@ import android.view.WindowManager
 import java.io.File
 import kotlin.math.hypot
 
-/** Shows the scene and counts touches. frames.csv and touches.csv go to the app's own folder. */
+/**
+ * Shows the scene and counts touches. frames.csv and touches.csv go to the app's own folder.
+ *
+ * "am start ... --ez gate true" asks for 120 Hz and draws a different frame for every refresh.
+ * measure.py starts that and works out the numbers.
+ */
 class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private companion object { init { System.loadLibrary("testgame") } }
 
-    private external fun start(surface: Surface, log: String): Long
+    private external fun start(surface: Surface, log: String, gate: Boolean): Long
     private external fun stop(game: Long)
     private external fun count(tap: Int, swipe: Int, two: Int)
 
@@ -60,7 +65,17 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     override fun surfaceRedrawNeeded(holder: SurfaceHolder) {}
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
         surfaceDestroyed(holder)
-        game = start(holder.surface, file("frames.csv").path)
+        val gate = intent.getBooleanExtra("gate", false)
+        if (gate) askFor120(holder.surface)
+        game = start(holder.surface, file("frames.csv").path, gate)
+    }
+    /** The same request the player makes. */
+    private fun askFor120(surface: Surface) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
+        } else if (Build.VERSION.SDK_INT >= 30) {
+            surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
     }
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (game != 0L) stop(game)
