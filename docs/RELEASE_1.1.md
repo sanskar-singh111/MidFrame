@@ -23,10 +23,10 @@ On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with the same code as t
 ## Known limits
 - **It adds 16.8 ms of delay**, two refreshes at 120 Hz. Not for online competitive games.
 - **It works only in games that build MidFrame in.** It does not run on top of other games. Live mode was not built, because the test phone keeps its screen at 60 Hz during a 60 fps game.
-- **A rare GPU hang is not explained.** An earlier version of the town's test game froze once for 7.6 seconds, and a test build of the app's player once for 7.8 seconds. It did not come back in the 2 hour run, but that does not prove that it is fixed.
+- **A rare GPU hang is not explained.** The earlier flat test game, before the town, froze once for 7.6 seconds, and a test build of the app's player once for 7.8 seconds. It did not come back in the 2 hour run, but that does not prove that it is fixed.
 - The town is a light scene. A heavy game leaves the GPU less time.
 - Thin things like lamp posts and distant road lines can get speckled edges in generated frames.
-- How much battery MidFrame itself uses has not been measured.
+- How much battery MidFrame itself uses has not been measured, and neither has play with real fingers. The numbers above are from the fixed route.
 - Only one phone was tested.
 
 All numbers and what did not work: [docs/IN_GAME.md](https://github.com/sanskar-singh111/MidFrame/blob/main/docs/IN_GAME.md).
