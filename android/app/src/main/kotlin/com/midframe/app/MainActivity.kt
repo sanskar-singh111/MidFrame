@@ -25,7 +25,6 @@ class MainActivity : Activity() {
             button("Benchmark") { open(BenchmarkActivity::class.java) }
             button("Play at 120 Hz") { open(PlayerActivity::class.java) }
             button("10 minute endurance run") { open(PlayerActivity::class.java, endurance = true) }
-            button("Live test") { startActivity(Intent(this@MainActivity, LiveTestActivity::class.java)) }
         }
         showChosen()
     }

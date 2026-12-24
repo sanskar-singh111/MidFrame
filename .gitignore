@@ -6,3 +6,9 @@ __pycache__/
 local.properties
 .cxx/
 *.apk
+*.p12
+*.jks
+*.keystore
+*.mkv
+*.sheet.jpg
+.kotlin/

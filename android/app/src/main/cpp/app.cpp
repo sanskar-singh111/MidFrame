@@ -10,7 +10,9 @@
 #include <cmath>
 
 #include "../../../../../engine/engine.h"
+#ifdef MIDFRAME_LIVETEST
 #include "../../../../testgame/src/main/cpp/frame_code.h"
+#endif
 #include "gpu_timer.h"
 
 namespace {
@@ -54,6 +56,7 @@ void main() {
 }
 )";
 
+#ifdef MIDFRAME_LIVETEST
 // Live test only: a row of blocks near the top that the overlay adds to every picture.
 // The game never draws it, so finding it in the capture means we are filming ourselves.
 constexpr int kMarkerBlocks = 16;
@@ -80,6 +83,7 @@ void main() {
     oColor = vec4(textureLod(uTex, at, 0.0).rgb, 1.0);
 }
 )";
+#endif
 
 struct App {
     AAssetManager* assets = nullptr;
@@ -99,12 +103,14 @@ struct App {
     GLuint videoProgram = 0, screenProgram = 0, probeProgram = 0, probeBuffer = 0;
     std::deque<GLsync> inFlight;
 
+#ifdef MIDFRAME_LIVETEST
     // Live test: numbers read from captured frames, on their way back from the GPU.
     struct Reading { GLuint buffer; GLsync done; };
     GLuint markerProgram = 0, sampleProgram = 0, sampleTexture = 0, sampleFbo = 0;
     std::deque<Reading> readings;
     std::vector<GLuint> freeBuffers;
     bool marker = false;
+#endif
 
     std::string readAsset(const std::string& name) const {
         std::string text;
@@ -219,6 +225,7 @@ struct App {
         return true;
     }
 
+#ifdef MIDFRAME_LIVETEST
     bool setupLive() {
         marker = true;
         markerProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kMarkerFragment}});
@@ -287,6 +294,7 @@ struct App {
         }
         return out;
     }
+#endif
 
     void drawTo(GLuint target, int x, int y, int width, int height) {
         glBindFramebuffer(GL_FRAMEBUFFER, target);
@@ -384,12 +392,14 @@ struct App {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, slot < 0 ? generated : frames[size_t(slot)]);
         drawTo(0, (sw - vw) / 2, (sh - vh) / 2, vw, vh);
+#ifdef MIDFRAME_LIVETEST
         if (marker) {
             glUseProgram(markerProgram);
             glUniformMatrix4fv(0, 1, GL_FALSE, identity);
             drawTo(0, int(float(sw) * kMarkerLeft), int(float(sh) * (1 - kMarkerTop - kMarkerHeight)),
                    int(float(sw) * kMarkerWidth), int(float(sh) * kMarkerHeight));
         }
+#endif
         timer.end();
         EGLuint64KHR id = 0;
         if (canTimeFrames) nextFrameId(display, window, &id);
@@ -398,6 +408,7 @@ struct App {
         return jlong(id);
     }
 
+#ifdef MIDFRAME_LIVETEST
     // True while the system has not picked the frame up yet, so it still waits in the queue.
     bool isWaiting(jlong id) const {
         const EGLint what = EGL_COMPOSITION_LATCH_TIME_ANDROID;
@@ -406,6 +417,7 @@ struct App {
         eglGetError();
         return false;
     }
+#endif
 
     // When the frame really reached the screen: a time in ns, -1 if it never
     // did, -2 if not known yet, -3 if the system has forgotten the frame.
@@ -540,12 +552,16 @@ JNI(jlong, presentTime)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->pr
 JNI(jfloatArray, selfTest)(JNIEnv* env, jobject, jlong p, jint scene, jint frames) {
     return floats(env, app(p)->selfTest(scene, frames));
 }
-JNI(jboolean, isWaiting)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->isWaiting(id); }
-JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
-JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
-JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
+
+#ifdef MIDFRAME_LIVETEST
+#define LIVE_JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_midframe_app_LiveNative_##name
+LIVE_JNI(jboolean, isWaiting)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->isWaiting(id); }
+LIVE_JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
+LIVE_JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
+LIVE_JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
     const std::vector<jint> v = app(p)->takeCodes(all);
     jintArray a = env->NewIntArray(jsize(v.size()));
     env->SetIntArrayRegion(a, 0, jsize(v.size()), v.data());
     return a;
 }
+#endif

@@ -7,17 +7,29 @@ works out how everything moved, and builds the frame that belongs in between.
 Written from scratch in OpenGL ES 3.1 compute shaders and C++17. No vendor
 extensions, no pretrained model, no code or shaders from other tools.
 
+[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4?raw=true)
+
+Half speed, 60 fps recording on the left, 120 fps with MidFrame on the right.
+**[Download the whole clip](docs/tps_demo_60_vs_120.mp4?raw=true)** (24 seconds, 7 MB, no sound). Best on a screen
+with 60 Hz or more. The frames in between were built from the recording afterwards, not live on the phone.
+
+Clip: [Third Person Shooter Demo](https://github.com/godotengine/tps-demo), assets by Juan Linietsky and
+Fernando Miguel Calabró, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), **not MIT**.
+What we changed is listed under [Credits](#credits).
+
 ![Comparison](docs/compare.png)
 
-## Status
+## At a glance
 
-| Part | State |
+| | Measured |
 |---|---|
-| Engine (shaders + C++) | Working |
-| Test bench on Linux | Working |
-| Android app | Working: self-test, benchmark, player, endurance run |
-| Speed on a real phone | 2.9 to 3.4 ms per frame at 720p at full GPU speed, the goal is under 4 ms. The test phone often ran slower than that, see below |
-| Live mode over a running game | **No-go on the test phone**: its screen stays at 60 Hz, see below |
+| Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
+| Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
+| Speed at 720p, full GPU speed | 2.9 to 3.4 ms per frame on a Mali-G610 MC6, the goal is under 4 ms |
+| Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
+| Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
+
+The phone often ran its GPU slower than full speed, see [Speed on a phone](#speed-on-a-phone).
 
 ## Results
 
@@ -38,25 +50,50 @@ MidFrame's HUD handling. On real gameplay that lead is gone, see the next sectio
 
 ## Real gameplay
 
-29 seconds of Dead Trigger 2 recorded on the phone, 1600x720 at 60 fps. Every second
-frame was hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal
-60 to 120. Average PSNR over the 817 pairs where the picture moves:
+Games recorded on the phone with its own recorder, 1600x720 at 60 fps. Every second frame was
+hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal 60 to 120. Average
+PSNR over the pairs where the picture moves, which means that the two frames around the hidden
+one differ by more than 1.0 of 255 on average:
 
-| Repeat frame | Blend | MidFrame |
+| Recording | Moving pairs | Repeat frame | Blend | MidFrame |
+|---|---|---|---|---|
+| Dead Trigger 2, 29 s | 817 of 874 | 21.7 dB | 23.7 dB | **28.0 dB** |
+| Third Person Shooter Demo, 32 s | 960 of 960 | 21.8 dB | 24.1 dB | **28.1 dB** |
+| BGMI, training ground, 42 s | 1258 of 1258 | 23.8 dB | 25.7 dB | **27.1 dB** |
+
+OpenCV DIS flow was run on every fifth pair only. On the same pairs:
+
+| Recording | DIS flow | MidFrame |
 |---|---|---|
-| 21.7 dB | 23.7 dB | **28.0 dB** |
+| Dead Trigger 2 | 28.2 dB | 28.1 dB |
+| Third Person Shooter Demo | 27.8 dB | 28.1 dB |
+| BGMI | 27.3 dB | 27.1 dB |
 
-OpenCV DIS flow was run on every fifth pair only: 28.2 dB, against 28.1 dB for MidFrame
-on the same pairs. **So on real footage MidFrame is about level with DIS flow, not better.**
+**So on real footage MidFrame is about level with DIS flow, not better.**
 
-- This recording showed a bug: the scene cut check fired on 169 of 874 pairs, but only 3
+- Dead Trigger 2 showed a bug: the scene cut check fired on 169 of 874 pairs, but only 3
   were real cuts. In fast turns a frame was repeated instead of built. The check now
   looks at how much neighbouring blocks disagree, not at how badly they match.
-- Known weak spot: in the fastest turns, HUD parts over a moving background can tear.
-- One recording of one game. The recording is not in this repo, its art belongs to the
-  studio.
+- The new check still fires too often in very fast turns: on 6 of 960 pairs of the Third Person
+  Shooter Demo, which has no cuts at all.
+- BGMI gains the least over blending, 1.4 dB, and on 331 of its 1258 pairs blending is better. The
+  scene cut check fired 7 times there, all of them real cuts, when the scope closes.
+- Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
+  clip at the top, the thin rings of the touch controls break up in some generated frames.
+- The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
+- One recording per game. The full recordings are not in this repo, and the art of Dead Trigger 2
+  and BGMI belongs to their studios.
+- MidFrame never opened, captured or ran over BGMI. Only a recording made with the phone's own
+  recorder was scored, on a computer. This project is not affiliated with its publisher.
+- Measured with `bench/gameplay.py recording.mp4`, with `--start 10.077` for Dead Trigger 2 and
+  `--start 6 --end 38.5` for the Third Person Shooter Demo and `--start 6 --end 48.5` for BGMI. The
+  rest of those two files shows the recorder's timer and the phone's own menus.
 
-In the app's player the same recording, engine at 1600x720, showed 58.0 and 58.5
+How the Third Person Shooter Demo ran on the phone: 3D at 60% of the screen resolution, glow on,
+shadows and baked lighting off. The scored part has 59.1 new pictures per second, and no second
+has fewer than 55.
+
+In the app's player the Dead Trigger 2 recording, engine at 1600x720, showed 58.0 and 58.5
 generated frames per second in two 60 second runs. GPU median 10.4 ms per frame, at the
 phone's low playback clock. The first try gave only 54.6: screen recordings have uneven
 gaps between frames, and the player skipped every pair less than 15.1 ms apart, 7% of
@@ -146,46 +183,10 @@ have not been tested either.
 
 ## Live mode: no-go on the test phone
 
-Live mode would capture a running game and show it, with generated frames, in an overlay
-on top. Before building it, a small test on the iQOO Neo 7 (Android 16) checked if the
-phone allows it. The test captures one app and shows it in an opaque overlay, without
-generated frames. `android/testgame` is a 60 fps scene that draws its frame number as
-blocks, so every captured frame can be recognised.
-
-**It stops at the screen.** While a 60 fps game runs, this phone keeps its screen at
-60 Hz. Generated frames need 120 Hz, at 60 Hz there is no refresh left to show them.
-
-| Tried | Screen |
-|---|---|
-| Overlay asks for 120 Hz, five ways of drawing it, up to about 105 pictures per second | 60 Hz after at most 5 seconds |
-| Game panel: Monster mode and refresh rate 120 Hz | 60 Hz for all 60 seconds |
-| `min_refresh_rate` 120, set over USB | 60 Hz for all 60 seconds |
-| Developer options "Force peak refresh rate" and "Disable default frame rate for games" | this phone does not have them |
-
-The last three were checked with the test game alone, without the overlay.
-
-The planned official runs (three times 60 seconds for each point) were not done, because
-no result could change this. What the trial runs showed:
-
-| | Limit | Trial runs, not official |
-|---|---|---|
-| A. Overlay missing from the capture | must pass | A coloured marker in the overlay was found in 0 of 12,169 captured frames, in five runs |
-| B. Touches reach the game | must pass | Taps did. Swipes and two fingers not tested |
-| C. Captured frames per second | at least 57 | 58.6 to 59.6 |
-| D. Added delay, median | under 40 ms | 16.8 and 33.6 ms in two runs of 13 seconds, 95th percentile 17.1 and 33.9. In three 60 second runs that tried ways of drawing: 33.6, 50.4 and 67.2 |
-| E. With generated frames at 120 Hz | 50 ms | Not possible, the screen stays at 60 Hz |
-| F. GPU time per frame | none | Copy 0.4 ms, drawing 1.1 to 1.2 ms. Test game only, without generation |
-
-- The delay comes in steps of one 60 Hz refresh, 16.8 ms. The higher values are pictures
-  that waited in a queue. A fix that skips a picture then is in the code, not measured.
-- Not tested: whole screen capture as a control for A, a control for the game's own screen
-  times under the overlay (D relies on them), Dead Trigger 2 in the overlay, PPSSPP and
-  SuperTuxKart, blocking an app that is not on the list, the stop button, the end after
-  500 ms without a frame, other phones.
-- Tested: the overlay removes itself after 90 seconds, also when the app hangs.
-
-The "Live test" screen stays in the app so that other phones can be checked.
-`bench/live.py` turns its logs into these numbers.
+Live mode would show generated frames on top of a running game. A test without generated
+frames stopped it: while a 60 fps game runs, the iQOO Neo 7 keeps its screen at 60 Hz, and
+nothing tried changed that. So there is no refresh left to show a generated frame, and live
+mode was not built. All numbers, and how to check another phone: [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
 
 ## How it works
 
@@ -231,6 +232,8 @@ python3 bench/evaluate.py                  # full table
 python3 bench/evaluate.py recording.mp4    # your own clip
 python3 bench/demo.py demo.mp4             # side-by-side video
 python3 bench/compare.py compare.png       # the picture at the top
+python3 bench/gameplay.py recording.mp4    # score a 60 fps game recording, 30 to 60 fps
+python3 bench/clip.py recording.mp4 out.mp4 --start 5    # slow motion, 60 against 120 fps
 ```
 
 ### Android app
@@ -244,11 +247,9 @@ cd android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The self-test, benchmark and player need no permissions. Only the "Live test" screen does:
-an accessibility service that sees which app is in front but not what is in it, your
-consent to screen capture for every run, and a notification with a stop button. The
-service turns itself off after every run. The app uses the shaders in `engine/shaders`
-directly.
+The app asks for no permissions. It has no accessibility service, no screen capture and no
+foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
+The app uses the shaders in `engine/shaders` directly.
 Reports are also saved to `Android/data/com.midframe.app/files/report.txt`, because
 some phones hide app logs. The test screens can be started from a computer:
 
@@ -258,11 +259,35 @@ adb shell am start -n com.midframe.app/.BenchmarkActivity -d file:///path/on/pho
 ```
 
 The video has to be in `Android/data/com.midframe.app/files`, where the app may read it.
-The release build is signed with the debug key, which is fine for testing only.
+
+Without a release key the build is signed with your own debug key, which is fine for your own
+phone. Such a build cannot update the APK from the Releases page, uninstall that one first.
+`android/release.sh <key file>` makes the signed one. It asks for the password and saves it nowhere.
 
 ## Fair play
 
 Not for online competitive games. Many ban third-party tools, and the added delay
 makes aiming worse, not better. Meant for offline games, emulators and video.
 
-MIT license, see [LICENSE](LICENSE).
+## Credits
+
+The clip `docs/tps_demo_60_vs_120.mp4` and its preview `docs/tps_demo_preview.webp` show the
+[Third Person Shooter Demo](https://github.com/godotengine/tps-demo) for the Godot Engine.
+Assets copyright (c) 2018 Juan Linietsky, Fernando Miguel Calabró, licensed under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Many of its original materials were provided
+by GameTextures.com. The clip and the preview are under CC BY 3.0 too, not under the MIT license.
+The authors have nothing to do with this project and do not endorse it.
+
+What we changed:
+
+- In the game: built for Android in landscape, starts in the level without the menu, visible touch
+  controls added (move stick, drag to look, aim, shoot, jump).
+- In the graphics: 3D at 60% of the screen resolution, shadows, baked lighting, reflection probes
+  and volumetric fog off, ambient light three times as strong to make up for it, simpler models in the
+  distance, lights fade out after 22 m, nothing drawn beyond 120 m. Glow is still on.
+- In the clip: 12 seconds cut out of a phone recording, sound removed, slowed to half speed, shown
+  twice side by side, with frames generated by MidFrame on the right and labels on top.
+
+## License
+
+MIT, see [LICENSE](LICENSE), for everything except the clip and its preview, see [Credits](#credits).

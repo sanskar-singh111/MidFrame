@@ -72,7 +72,7 @@ class LiveCapture(
         var surface: Surface? = null
         var display: VirtualDisplay? = null
         try {
-            check(Native.setup(gl, w, h, 2, false, false) && Native.setupLive(gl)) { Native.error(gl) }
+            check(Native.setup(gl, w, h, 2, false, false) && LiveNative.setupLive(gl)) { Native.error(gl) }
             input = SurfaceTexture(Native.videoTexture(gl))
             input.setDefaultBufferSize(w, h)
             input.setOnFrameAvailableListener({
@@ -141,7 +141,7 @@ class LiveCapture(
                 // If a newer frame is waiting already, showing this one would only add delay. The
                 // same if our last picture is still in the screen's queue: at equal frame rates
                 // the queue never gets shorter by itself, and each picture in it costs a refresh.
-                val stuck = !twice && lastId >= 0 && Native.isWaiting(gl, lastId)
+                val stuck = !twice && lastId >= 0 && LiveNative.isWaiting(gl, lastId)
                 if (stuck) skipped++
                 lastId = -1
                 if (hasWindow && !stuck && arrived.availablePermits() == 0) {
@@ -151,11 +151,11 @@ class LiveCapture(
                     lastId = row.id
                     if (twice) again = row.drawnNs + 8_300_000
                 }
-                Native.readCode(gl, slot)
+                LiveNative.readCode(gl, slot)
                 Native.throttle(gl)
                 slot = slot xor 1
             }
-            val codes = Native.takeCodes(gl, false)
+            val codes = LiveNative.takeCodes(gl, false)
             for (i in codes.indices step 2) {
                 rows[unread].number = codes[i]
                 rows[unread++].marker = codes[i + 1]

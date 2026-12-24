@@ -7,4 +7,9 @@ add_subdirectory(../../../../.. midframe)
 
 add_library(midframe_app SHARED app.cpp)
 target_compile_options(midframe_app PRIVATE -Wall -Wextra)
+# Marker and frame number reading, only for the live test build.
+option(MIDFRAME_LIVETEST "Build the live test functions" OFF)
+if(MIDFRAME_LIVETEST)
+    target_compile_definitions(midframe_app PRIVATE MIDFRAME_LIVETEST)
+endif()
 target_link_libraries(midframe_app PRIVATE midframe_engine EGL android log)
