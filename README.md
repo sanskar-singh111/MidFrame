@@ -23,11 +23,11 @@ What we changed is listed under [Credits](#credits).
 
 | | Measured |
 |---|---|
+| **[Built into a 60 fps game](#inside-a-game)** | **59.5 generated frames per second on the screen** in 60 seconds, 59.6 over 10 minutes on battery and over 2 hours. Adds 16.8 ms of delay |
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
 | Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
 | Speed at full GPU speed, Mali-G610 MC6 | 2.9 to 3.4 ms per frame at 1280x720, the goal is under 4 ms. 4.0 ms at 1600x720 (one run) |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
-| Built into a 60 fps game | 59.5 generated frames per second on the screen, also after 10 minutes on battery. Adds 16.8 ms of delay |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
 
 The phone often ran its GPU slower than full speed, see [Speed on a phone](#speed-on-a-phone).
@@ -284,8 +284,8 @@ cd android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The app asks for no permissions. It has no accessibility service, no screen capture and no
-foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
+The app and the town game ask for no permissions. They have no accessibility service, no screen capture
+and no foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
 The app uses the shaders in `engine/shaders` directly.
 Reports are also saved to `Android/data/com.midframe.app/files/report.txt`, because
 some phones hide app logs. The test screens can be started from a computer:
@@ -299,7 +299,8 @@ The video has to be in `Android/data/com.midframe.app/files`, where the app may 
 
 Without a release key the build is signed with your own debug key, which is fine for your own
 phone. Such a build cannot update the APK from the Releases page, uninstall that one first.
-`android/release.sh <key file>` makes the signed one. It asks for the password and saves it nowhere.
+`android/release.sh <key file>` makes the signed ones, the app and the town game. It asks for the password
+and saves it nowhere.
 
 ## Fair play
 
