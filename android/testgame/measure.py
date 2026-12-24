@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = "com.midframe.testgame"
 FILES = f"/sdcard/Android/data/{APP}/files"
+LOGS = ("frames", "touches", "state", "stalls")
 SETTLE = 3      # seconds left out at the start
 LENGTH = 60     # seconds measured
 MIN_FPS = 117   # 60 real frames and 57 generated ones
@@ -75,7 +76,7 @@ def record(name, extras, swipe=False):
         fingers.terminate()
     front = APP in shell("dumpsys activity activities | grep -m1 topResumedActivity")
     shell(f"am force-stop {APP}")
-    for f in ("frames", "touches", "state"):
+    for f in LOGS:
         (out / f"{name}_{f}.csv").write_text(shell(f"cat {FILES}/{f}.csv 2>/dev/null", check=False))
     (out / f"{name}_system.txt").write_text(stats)
     if not front:
@@ -172,6 +173,14 @@ def spread(v):
     return f"median {pct(v, .5):.2f}, 5th {pct(v, .05):.2f}, 95th {pct(v, .95):.2f}, max {max(v):.2f} ms"
 
 
+def stalls(path):
+    """What the game wrote down when it or the screen stood still for more than 500 ms."""
+    lines = [l.strip().split(",") for l in open(path) if l.strip()]
+    print(f"  stalls longer than 500 ms:{'' if lines else ' none'}")
+    for day, _, second, what, ms, doing in lines:
+        print(f"    {day}, {float(second):.1f} s after the start: {what} {ms} ms {doing}")
+
+
 def play(on):
     name = "midframe_on" if on else "midframe_off"
     out, modes, _ = record(name, f"--ez midframe {'true' if on else 'false'}")
@@ -187,6 +196,7 @@ def play(on):
     for part, v in p.gpu.items():
         print(f"  GPU {part}: {spread(v)}, {len(v)} values")
     print(f"  screen mode, from the system: {sorted(set(round(m) for m in modes))} Hz in {len(modes)} looks")
+    stalls(out / f"{name}_stalls.csv")
     touches = (out / f"{name}_touches.csv").read_text().strip()
     if touches:
         print(f"  TOUCHED during the run: {touches.count(chr(10)) + 1} times")
@@ -202,7 +212,7 @@ def long_start():
 def long_fetch():
     out = ROOT / "build/ingame"
     out.mkdir(parents=True, exist_ok=True)
-    for f in ("frames", "touches", "state"):
+    for f in LOGS:
         (out / f"long_{f}.csv").write_text(shell(f"cat {FILES}/{f}.csv 2>/dev/null", check=False))
     names = ("t", "on", "left", "percent", "c", "mv", "uah", "plugged", "thermal")
     state = [dict(zip(names, map(float, l.split(",")))) for l in open(out / "long_state.csv")]
@@ -231,6 +241,7 @@ def long_fetch():
               f"GPU midframe median {pct(g, .5):.2f}, 95th {pct(g, .95):.2f} ms, delay median {pct(sum(delays[a:a + 60], []), .5):.1f} ms")
     print(f"  all: {sum(made) / length:.2f} generated per second, slowest second {min(made)}, {sum(m < 57 for m in made)} seconds under 57; "
           f"cuts {p.cuts}, never shown {p.lost}, unknown {p.unknown}")
+    stalls(out / "long_stalls.csv")
     first, last = state[0], state[-1]
     print(f"  battery {first['percent']:.0f}% to {last['percent']:.0f}%, {(first['uah'] - last['uah']) / 1000:.0f} mAh by the phone's own counter, "
           f"{first['c']:.1f} to {last['c']:.1f} C, highest {max(r['c'] for r in state):.1f} C, highest thermal status {max(r['thermal'] for r in state):.0f}")

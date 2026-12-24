@@ -3,6 +3,7 @@
 #pragma once
 #include <android/asset_manager.h>
 #include <android/log.h>
+#include <GLES2/gl2ext.h>
 
 #include <string>
 
@@ -29,6 +30,16 @@ public:
             __android_log_print(ANDROID_LOG_ERROR, "TestGame", "engine: %s", engine_.error().c_str());
             return false;
         }
+        // Smooth edges: each dot is drawn from 4 samples that never leave the GPU's own memory.
+        const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        const bool smooth = extensions && strstr(extensions, "GL_EXT_multisampled_render_to_texture");
+        const auto attach = reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC>(eglGetProcAddress("glFramebufferTexture2DMultisampleEXT"));
+        const auto store = reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC>(eglGetProcAddress("glRenderbufferStorageMultisampleEXT"));
+        GLuint depth = 0;
+        glGenRenderbuffers(1, &depth);
+        glBindRenderbuffer(GL_RENDERBUFFER, depth);
+        if (smooth) store(GL_RENDERBUFFER, 4, GL_DEPTH_COMPONENT24, w, h);
+        else glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
         glGenTextures(2, textures_);
         glGenFramebuffers(2, fbos_);
         for (int i = 0; i < 2; i++) {
@@ -38,7 +49,13 @@ public:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
             glBindFramebuffer(GL_FRAMEBUFFER, fbos_[i]);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures_[i], 0);
+            if (smooth) attach(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures_[i], 0, 4);
+            else glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, textures_[i], 0);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                __android_log_print(ANDROID_LOG_ERROR, "TestGame", "the game's framebuffer is not complete");
+                return false;
+            }
         }
         glGenBuffers(kCounts, counts_);
         for (GLuint b : counts_) {
@@ -56,11 +73,12 @@ public:
         engine_.destroy();
     }
 
-    // Before the game draws a frame. Everything in the texture is drawn over.
+    // Before the game draws a frame, without its HUD: that is the screen's overlay. Everything
+    // in the texture is drawn over.
     void begin() {
         timer_.begin("game");
         glBindFramebuffer(GL_FRAMEBUFFER, fbos_[slot_]);
-        glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
     // After it. With MidFrame on, the frame between this one and the last goes to the screen
     // first. The system shows one per refresh. False if the screen is gone.
@@ -70,6 +88,9 @@ public:
     // work. Everything is shown one refresh later than it could be, but the wait no longer
     // makes the next game frame late.
     bool end(int64_t tickNs, int64_t refreshNs, bool on, FILE* log) {
+        const GLenum depth = GL_DEPTH_ATTACHMENT;
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);  // nobody needs it any more
+        stalls.doing("building the frame in between");
         timer_.end();
         glFlush();  // the GPU can start now, otherwise it waits for the first swap
         GLuint made = 0, counts = 0;
@@ -82,6 +103,7 @@ public:
             if (made) counts = copyCounts();
             glFlush();
         }
+        stalls.doing("giving pictures to the screen");
         if (!swapWaiting()) return false;
         if (made && !(draw({made, true, tickNs, counts}) && swapWaiting())) return false;
         draw({textures_[slot_], false, tickNs, 0});
@@ -92,11 +114,13 @@ public:
         if (on) slot_ ^= 1;
         hasPrevious_ = on;
         timer_.endFrame();
+        stalls.doing("reading times");
         collect(log, false);
         return true;
     }
 
     Screen screen;
+    StallLog stalls;
 
 private:
     // Every picture gets a refresh, so one that comes too late delays all that follow. Leaving
