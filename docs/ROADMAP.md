@@ -108,8 +108,9 @@ The plan was:
     size, so asking less often would mark nearly all of them.
 - Open: the GPU hung for 7.8 seconds in the player, in one of the two runs that asked only at the
   end. The driver reported a lost device and started again by itself. It resembles the hang of the
-  test game: two OpenGL contexts in one app, here the player's and Android's own for the text, and
-  nothing that waits for the GPU in every frame. One hang does not prove a cause.
+  test game: two OpenGL contexts in one app, here the player's and Android's own for the text. But
+  the test game did ask after every frame when it hung, in both of its threads, so asking less often
+  is not what the two have in common. One hang each does not prove a cause.
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
