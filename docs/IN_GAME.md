@@ -65,9 +65,10 @@ MidFrame on the whole time, cable out, one run (`in_game_10min.csv`, one row per
   that. It showed 59.4 generated frames per second in 60 seconds. But in a 10 minute run on battery the
   GPU hung after 225 seconds, for 7.6 seconds, and until the end only about 52 generated frames per
   second were shown. The battery stayed at 32 C, so it was not heat. The hang did not come back in 5
-  minutes over USB, nor in 4.8 minutes with the battery reported as unplugged. **The cause is not
-  known.** Now there is one thread and one context, and in 10 minutes over USB and 10 on battery there
-  was no hang.
+  minutes over USB, nor in 4.8 minutes with the battery reported as unplugged. Now there is one thread
+  and one context, and in 10 minutes over USB and 10 on battery there was no hang. But a similar hang
+  later happened once in a test build of the app's player, which has no second thread. So the second
+  thread is no longer the likely cause. **The cause is unknown**, see the roadmap.
 - **Swapping the game's frame at the end of the same game frame.** That adds only 8.5 ms of delay, but
   the swap waits for the GPU, and then the next frame starts late. 57.4 and 57.8 generated frames per
   second in 60 seconds, and down to 54 for minutes at a time, when the phone ran its GPU a step slower.

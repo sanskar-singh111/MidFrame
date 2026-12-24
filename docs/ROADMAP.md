@@ -88,8 +88,29 @@ The plan was:
   replaced.
 - Open: only 8.5 ms of added delay is possible, but then the phone shows 54 to 58 generated
   frames per second.
-- Open: the app's player asks after every frame if the GPU clock changed. In the test game that
-  question alone cost 5 to 10 ms per frame. Not checked if it slows the player down.
+- Answered: the app's player asks after every frame if the GPU clock changed. In the test game that
+  question alone cost 5 to 10 ms per frame. In the player it costs time but no frames, so it stays.
+  Every run, 60 seconds each, `flick` as 720p video, over USB:
+
+  | Engine | Asks | Blocked by it, per second | Generated frames per second | From the 4th second on | Missed, dropped | GPU median |
+  |---|---|---|---|---|---|---|
+  | 720p | every frame | 63 to 64 ms | 58.38, 59.18, 59.07 | 59.19, 59.18, 59.19 | 68, 30 / 0, 0 / 0, 0 | 9.8 ms |
+  | 720p | once per second | 2 ms | 59.18, 59.17 | 59.23, 59.16 | 3, 0 / 0, 0 | 9.7 to 9.8 ms |
+  | 720p | only at the end | 0 | 59.22, **52.10 with a GPU hang** | 59.19, 53.24 | 1, 0 / 364, 647 | 9.8 ms |
+  | 1080p | every frame | 44 to 45 ms | 57.85, 59.12 | 59.18, 59.14 | 126, 68 / 7, 2 | 11.3 to 11.4 ms |
+  | 1080p | once per second | 1 ms | 59.15, 59.07 | 59.16, 59.11 | 4, 1 / 4, 2 | 11.4 ms |
+
+  - One question took 0.6 to 1.0 ms in the median and 16 ms at worst.
+  - The first run of each batch started slowly, also when it asked only at the end. That explains
+    58.38 and 57.85. From the fourth second on no run missed more than one frame, except the one
+    with the hang.
+  - The benchmark is another reason to ask per frame. The driver marked 493 to 731 timings per
+    size, so asking less often would mark nearly all of them.
+- Open: the GPU hung for 7.8 seconds in the player, in one of the two runs that asked only at the
+  end. The driver reported a lost device and started again by itself. It resembles the hang of the
+  test game: two OpenGL contexts in one app, here the player's and Android's own for the text. But
+  the test game did ask after every frame when it hung, in both of its threads, so asking less often
+  is not what the two have in common. One hang each does not prove a cause.
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
