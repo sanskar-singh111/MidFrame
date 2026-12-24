@@ -82,8 +82,12 @@ The plan was:
   screen, so nothing has to be copied from another app.
 - First question: does the phone hold 120 Hz when the game itself shows 120 fps? **Yes**,
   119 different frames per second for 60 seconds, without touches and with swipes.
-- Goal: 57 generated frames per second. **Passed**, 59.5 in 60 seconds and over 10 minutes on
-  battery, 11.1 ms GPU median, 16.8 ms added delay, no heat. Numbers are in IN_GAME.md.
+- Goal: 57 generated frames per second. **Passed**, 59.5 in 60 seconds and 59.6 over 10 minutes
+  on battery, 10.4 ms GPU median, 16.8 ms added delay, no heat, no stall. The scene is a small
+  3D town with a fixed 60 second route. Numbers are in IN_GAME.md.
+- MidFrame gets the scene without the HUD, and the game draws the HUD over every picture
+  afterwards. That removed doubled and torn things behind the HUD. It only works when MidFrame
+  is built into the game.
 - Open: a version with a second OpenGL thread hung the GPU once, cause not known. It was
   replaced.
 - Open: only 8.5 ms of added delay is possible, but then the phone shows 54 to 58 generated

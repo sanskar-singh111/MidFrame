@@ -191,21 +191,30 @@ have not been tested either.
 
 ## Inside a game
 
-The test game in `android/testgame` draws 60 fps and has MidFrame built in, with a button to switch it
-on and off. It reads the game's own textures, so there is no capture and no overlay. Here the
-iQOO Neo 7 does keep its screen at 120 Hz. The game draws 1600x720, 60 seconds each:
+The test game in `android/testgame` is a small 3D town in first person that draws 60 fps and has MidFrame
+built in, with a button to switch it on and off. It gives MidFrame its own textures, so there is no capture
+and no overlay. Here the iQOO Neo 7 does keep its screen at 120 Hz. The game draws 1600x720, 60 seconds each:
 
 | | MidFrame on | Off |
 |---|---|---|
 | Generated frames on the screen | **59.5 per second** | 0 |
-| Game frames on the screen | 59.5 per second | 59.5 per second |
-| GPU time of MidFrame per generated frame, median | 11.1 ms | none |
+| Game frames on the screen | 59.5 per second | 59.6 per second |
+| GPU time of MidFrame per generated frame, median | 10.4 ms | none |
 | Start of a game frame to the screen, median | 40.6 ms | 23.9 ms |
 
-In 10 minutes on battery no second had fewer than 58 generated frames, and the battery stayed at 32 to
-33 C. An earlier version with a second thread froze for 7.6 seconds in the same run, and the cause is
-not known. The test game is a simple scene. A heavy game leaves the GPU less time. All numbers and what
-did not work: [docs/IN_GAME.md](docs/IN_GAME.md).
+In 10 minutes on battery no second had fewer than 57 generated frames, nothing stalled, and the battery
+stayed at 29 C.
+
+MidFrame gets the scene without the HUD, and the game draws the HUD over every picture afterwards. The same
+generated frame with the HUD in the picture (top) and drawn afterwards (bottom), enlarged:
+
+![Aim button, FPS box and map in a generated frame, before and after](docs/in_game_hud.png)
+
+This only works when MidFrame is built into the game: only the game has its picture without the HUD.
+
+An earlier version froze for 7.6 seconds in a 10 minute run, and the cause is not known. The town is a light
+scene. A heavy game leaves the GPU less time. All numbers and what did not work:
+[docs/IN_GAME.md](docs/IN_GAME.md).
 
 ## Live mode: no-go on the test phone
 
