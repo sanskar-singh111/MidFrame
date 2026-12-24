@@ -5,7 +5,6 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
-#include <android/native_window.h>
 
 #include <cstdio>
 #include <cstring>
@@ -22,10 +21,11 @@ class Screen {
 public:
     // The surface must be current. The program draws a texture over the whole window, its
     // uRect is set already.
-    void open(EGLDisplay display, EGLSurface surface, ANativeWindow* window, GLuint program, float cutFraction) {
+    void open(EGLDisplay display, EGLSurface surface, int w, int h, GLuint program, float cutFraction) {
         display_ = display;
         surface_ = surface;
-        window_ = window;
+        w_ = w;
+        h_ = h;
         program_ = program;
         cutFraction_ = cutFraction;
         const char* extensions = eglQueryString(display_, EGL_EXTENSIONS);
@@ -38,7 +38,7 @@ public:
 
     void draw(const Picture& p) const {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, ANativeWindow_getWidth(window_), ANativeWindow_getHeight(window_));
+        glViewport(0, 0, w_, h_);
         glUseProgram(program_);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, p.texture);
@@ -89,7 +89,7 @@ private:
 
     EGLDisplay display_ = EGL_NO_DISPLAY;
     EGLSurface surface_ = EGL_NO_SURFACE;
-    ANativeWindow* window_ = nullptr;
+    int w_ = 0, h_ = 0;
     GLuint program_ = 0;
     float cutFraction_ = 0;
     PFNEGLGETNEXTFRAMEIDANDROIDPROC nextFrameId_ = nullptr;
