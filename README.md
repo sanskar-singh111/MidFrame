@@ -25,7 +25,7 @@ What we changed is listed under [Credits](#credits).
 |---|---|
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
 | Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
-| Speed at 720p, full GPU speed | 2.9 to 3.4 ms per frame on a Mali-G610 MC6, the goal is under 4 ms |
+| Speed at full GPU speed, Mali-G610 MC6 | 2.9 to 3.4 ms per frame at 1280x720, the goal is under 4 ms. 4.0 ms at 1600x720 (one run) |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
 
@@ -76,8 +76,12 @@ OpenCV DIS flow was run on every fifth pair only. On the same pairs:
   looks at how much neighbouring blocks disagree, not at how badly they match.
 - The new check still fires too often in very fast turns: on 6 of 960 pairs of the Third Person
   Shooter Demo, which has no cuts at all.
-- BGMI gains the least over blending, 1.4 dB, and on 331 of its 1258 pairs blending is better. The
-  scene cut check fired 7 times there, all of them real cuts, when the scope closes.
+- BGMI gains the least over blending, 1.4 dB, and on 331 of its 1258 pairs blending is better. Mostly
+  where the frames are unevenly spaced: MidFrame always builds the exact middle, but the hidden frame
+  is often not there. `bench/middle.py` estimates its place with DIS flow. Within 0.05 of the middle
+  MidFrame leads blending by 2.7 dB on BGMI and by 5.4 dB on each of the other two. More than 0.20
+  away the lead is gone: -0.4 dB on BGMI, -0.1 on the Third Person Shooter Demo, +0.1 on Dead Trigger 2.
+- The scene cut check fired 7 times on BGMI, all of them real cuts, when the scope closes.
 - Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
   clip at the top, the thin rings of the touch controls break up in some generated frames.
 - The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
@@ -116,6 +120,9 @@ GPU time per generated frame at full GPU speed, range of the run medians:
 | 540 | 6.4 to 6.5 ms | 1.8 ms |
 | 720 | 11.3 to 11.5 ms | **2.9 to 3.4 ms** |
 | 1080 | 21.2 to 21.4 ms | 6.4 ms (one run) |
+
+These are 16:9 sizes, so 720 means 1280x720. A 1600x720 video has 25% more pixels and took 4.0 ms
+(one run).
 
 Per pass at 720p, from the run that stayed at full speed the longest:
 
@@ -233,6 +240,7 @@ python3 bench/evaluate.py recording.mp4    # your own clip
 python3 bench/demo.py demo.mp4             # side-by-side video
 python3 bench/compare.py compare.png       # the picture at the top
 python3 bench/gameplay.py recording.mp4    # score a 60 fps game recording, 30 to 60 fps
+python3 bench/middle.py recording.mp4 pairs.csv    # where the hidden frames sit, needs gameplay.py --csv pairs.csv
 python3 bench/clip.py recording.mp4 out.mp4 --start 5    # slow motion, 60 against 120 fps
 ```
 

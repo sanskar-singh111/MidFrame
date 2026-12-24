@@ -44,7 +44,11 @@ the next phase on a failed gate.
   fast turns and all wrong.
 - Third game (42 s of a BGMI recording, 30 to 60 fps, scored on a computer): 27.1 dB, blend 25.7,
   DIS flow about level. All 7 scene cuts it found are real.
-- Open: find out why blending wins on 26% of the BGMI pairs. In the other two games it is 10 to 13%.
+- Answered: why blending wins on 26% of the BGMI pairs, against 10 to 13% in the other two games.
+  Mostly uneven frame spacing. MidFrame builds the exact middle, and where the hidden frame is within
+  0.05 of it, MidFrame leads by 2.7 dB. More than 0.20 away blending leads by 0.4 dB.
+- Open: playback dips when the video loops. In the 60 second test of v1.0 one second showed 38
+  generated frames and the next 48, at the point where the 49 second recording starts over.
 - Open: heat at full GPU speed, HUD parts that tear over a moving background and false scene
   cuts in the fastest turns, more games, other phones.
 
