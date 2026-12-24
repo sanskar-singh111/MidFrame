@@ -1,10 +1,12 @@
 // A small game stand-in: 60 frames per second, things that move, a still HUD, and the
 // frame number as blocks. Logs when each frame really reached the screen.
 // In gate mode it draws a different frame for every refresh instead, to see if the phone
-// shows 120 per second when the game itself delivers them.
+// shows 120 per second when the game itself delivers them. In MidFrame mode it draws 60,
+// MidFrame builds the frames in between and the game shows both in turn.
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
-#include <GLES3/gl3.h>
+#include <GLES3/gl31.h>
+#include <android/asset_manager_jni.h>
 #include <android/choreographer.h>
 #include <android/log.h>
 #include <android/looper.h>
@@ -14,11 +16,13 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <deque>
 #include <string>
 #include <thread>
 
 #include "frame_code.h"
+#include "in_game.h"
 
 namespace {
 
@@ -32,11 +36,22 @@ void main() {
     gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
 }
 )";
+// All plain rectangles of a frame in one call, later ones over earlier ones.
+const char* kColorVertex = R"(#version 300 es
+layout(location = 0) in vec4 aRect;  // as uRect above
+layout(location = 1) in vec3 aColor;
+flat out mediump vec3 vColor;
+void main() {
+    vec2 at = aRect.xy + vec2(gl_VertexID & 1, gl_VertexID >> 1) * aRect.zw;
+    vColor = aColor;
+    gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+}
+)";
 const char* kColorFragment = R"(#version 300 es
 precision mediump float;
-uniform vec4 uColor;
+flat in vec3 vColor;
 out vec4 oColor;
-void main() { oColor = uColor; }
+void main() { oColor = vec4(vColor, 1.0); }
 )";
 // Walls and a floor that turn and move past, with some detail to follow.
 const char* kWorldFragment = R"(#version 300 es
@@ -75,17 +90,40 @@ void main() { oColor = vec4(texture(uTex, vec2(vUv.x, 1.0 - vUv.y)).rgb, 1.0); }
 
 struct Counts { std::atomic<int> tap{0}, swipe{0}, two{0}; } counts;
 
+enum Mode { kPlain = 0, kGate = 1, kMidFrame = 2 };
+std::atomic<bool> midframeOn{true};
+std::atomic<int> secondsLeft{-1};  // of the 10 minute run: -1 no such run, -2 waiting for the cable to be pulled
+
+// The on/off button, as fractions of the picture from the top left.
+constexpr float kButtonLeft = 0.70f, kButtonTop = 0.72f, kButtonWidth = 0.26f, kButtonHeight = 0.14f;
+
+// 5x7 dots per letter, one number per row, the left dot is 16.
+struct Letter { char c; unsigned char rows[7]; };
+constexpr Letter kLetters[] = {
+    {'A', {14, 17, 17, 31, 17, 17, 17}}, {'B', {30, 17, 17, 30, 17, 17, 30}}, {'C', {14, 17, 16, 16, 16, 17, 14}},
+    {'D', {30, 17, 17, 17, 17, 17, 30}}, {'E', {31, 16, 16, 30, 16, 16, 31}}, {'F', {31, 16, 16, 30, 16, 16, 16}},
+    {'G', {14, 17, 16, 23, 17, 17, 14}}, {'I', {14, 4, 4, 4, 4, 4, 14}},      {'L', {16, 16, 16, 16, 16, 16, 31}},
+    {'M', {17, 27, 21, 21, 17, 17, 17}}, {'N', {17, 25, 21, 19, 17, 17, 17}}, {'O', {14, 17, 17, 17, 17, 17, 14}},
+    {'P', {30, 17, 17, 30, 16, 16, 16}}, {'R', {30, 17, 17, 30, 20, 18, 17}}, {'U', {17, 17, 17, 17, 17, 17, 14}},
+};
+
 struct Game {
     ANativeWindow* window;
     std::string logPath;
-    bool gate = false;
+    Mode mode = kPlain;
+    AAssetManager* assets = nullptr;
+    InGame inGame;
     std::atomic<bool> stop{false};
     std::thread thread;
 
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
+    EGLConfig config = nullptr;
+    EGLContext context = EGL_NO_CONTEXT;
     GLuint color = 0, world = 0, vao = 0;
-    // Gate mode: the game draws 720 lines into this texture, as it will with MidFrame.
+    GLuint rectVao = 0, rectBuffer = 0;
+    mutable std::vector<float> rects;
+    // Gate mode: the game draws 720 lines into this texture, as it does with MidFrame.
     static constexpr int kLines = 720;
     GLuint copy = 0, texture = 0, fbo = 0;
     int w = 0, h = 0;
@@ -100,9 +138,9 @@ struct Game {
     struct Sent { uint32_t frame; EGLuint64KHR id; };
     std::deque<Sent> sent;
 
-    static GLuint program(const char* fragment) {
+    static GLuint program(const char* fragment, const char* vertex = kQuadVertex) {
         GLuint p = glCreateProgram();
-        for (auto [kind, text] : {std::pair{GL_VERTEX_SHADER, kQuadVertex}, std::pair{GL_FRAGMENT_SHADER, fragment}}) {
+        for (auto [kind, text] : {std::pair{GL_VERTEX_SHADER, vertex}, std::pair{GL_FRAGMENT_SHADER, fragment}}) {
             GLuint s = glCreateShader(GLenum(kind));
             glShaderSource(s, 1, &text, nullptr);
             glCompileShader(s);
@@ -117,9 +155,43 @@ struct Game {
     }
 
     void rect(float x, float y, float w, float h, float r, float g, float b) const {
-        glUniform4f(glGetUniformLocation(color, "uRect"), x, y, w, h);
-        glUniform4f(glGetUniformLocation(color, "uColor"), r, g, b, 1);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        for (float v : {x, y, w, h, r, g, b}) rects.push_back(v);
+    }
+    void drawRects() const {
+        glUseProgram(color);
+        glBindVertexArray(rectVao);
+        glBindBuffer(GL_ARRAY_BUFFER, rectBuffer);
+        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(rects.size() * sizeof(float)), rects.data(), GL_STREAM_DRAW);
+        glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(rects.size() / 7));
+        glBindVertexArray(vao);
+        rects.clear();
+    }
+
+    // Text of height h, dots next to each other in one piece.
+    void text(const char* s, float x, float y, float h) const {
+        const float dy = h / 7, dx = dy * float(ANativeWindow_getHeight(window)) / float(ANativeWindow_getWidth(window));
+        for (; *s; s++, x += dx * 6)
+            for (const Letter& l : kLetters)
+                if (l.c == *s)
+                    for (int row = 0; row < 7; row++)
+                        for (int i = 0; i < 5; i++) {
+                            int n = 0;
+                            while (i + n < 5 && l.rows[row] >> (4 - i - n) & 1) n++;
+                            if (n) rect(x + dx * float(i), y + dy * float(row), dx * float(n), dy, 1, 1, 1);
+                            i += n;
+                        }
+    }
+
+    void midframeHud() const {
+        const bool on = midframeOn;
+        rect(kButtonLeft, kButtonTop, kButtonWidth, kButtonHeight, on ? 0.10f : 0.30f, on ? 0.45f : 0.30f, on ? 0.20f : 0.32f);
+        text(on ? "MIDFRAME ON" : "MIDFRAME OFF", kButtonLeft + 0.02f, kButtonTop + 0.045f, 0.05f);
+        const int left = secondsLeft;
+        if (left == -1) return;
+        rect(0.30f, 0.12f, 0.40f, 0.14f, 0.1f, 0.12f, 0.15f);
+        if (left == -2) text("UNPLUG CABLE", 0.34f, 0.16f, 0.06f);
+        else if (left == 0) text("DONE PLUG IN", 0.34f, 0.16f, 0.06f);
+        else number(left, 3, 0.45f, 0.14f, 0.10f);
     }
 
     // Seven bars per digit, like an old clock.
@@ -139,10 +211,39 @@ struct Game {
         }
     }
 
-    void makeTexture() {
+    void show(GLuint picture) const {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
+        glUseProgram(copy);
+        glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, picture);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    bool prepare() {
+        glGenVertexArrays(1, &rectVao);
+        glGenBuffers(1, &rectBuffer);
+        glBindVertexArray(rectVao);
+        glBindBuffer(GL_ARRAY_BUFFER, rectBuffer);
+        for (GLuint i : {0u, 1u}) {
+            glEnableVertexAttribArray(i);
+            glVertexAttribPointer(i, i ? 3 : 4, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<const void*>(i * 4 * sizeof(float)));
+            glVertexAttribDivisor(i, 1);
+        }
+        glBindVertexArray(vao);
+        if (mode == kPlain) return true;
         h = kLines;
         w = (ANativeWindow_getWidth(window) * h / ANativeWindow_getHeight(window) + 1) / 2 * 2;
         copy = program(kCopyFragment);
+        if (mode == kMidFrame) {
+            glUseProgram(copy);
+            glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
+            if (!inGame.setup(assets, w, h)) return false;
+            glFinish();  // the other thread uses the program
+            inGame.screen.start(display, config, context, window, copy, inGame.cutFraction(), log);
+            return true;
+        }
         glGenTextures(1, &texture);
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);
@@ -152,19 +253,15 @@ struct Game {
         glGenFramebuffers(1, &fbo);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        return true;
     }
 
     // The game's picture at time t: straight to the screen, or by way of the texture.
     void drawFrame(float t) const {
-        const int sw = ANativeWindow_getWidth(window), sh = ANativeWindow_getHeight(window);
-        if (!gate) return draw(t, sw, sh);
+        if (mode == kPlain) return draw(t, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         draw(t, w, h);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, sw, sh);
-        glUseProgram(copy);
-        glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        show(texture);
     }
 
     void draw(float t, int width, int height) const {
@@ -174,7 +271,6 @@ struct Game {
         glUniform1f(glGetUniformLocation(world, "uTime"), t);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-        glUseProgram(color);
         for (int i = 0; i < 24; i++) {  // moving targets
             const float k = float(i), x = 0.5f + 0.46f * std::sin(t * (0.5f + 0.07f * k) + k * 1.7f);
             const float y = 0.45f + 0.28f * std::sin(t * (0.8f + 0.05f * k) + k);
@@ -194,6 +290,12 @@ struct Game {
             for (int dot = 0; dot <= i; dot++) rect(0.79f + 0.012f * float(dot), y + 0.04f, 0.008f, 0.016f, 0.9f, 0.8f, 0.2f);
             number(shown[i], 3, 0.84f, y, 0.10f);
         }
+        if (mode == kMidFrame) midframeHud();
+        else frameNumber();
+        drawRects();
+    }
+
+    void frameNumber() const {
         // The frame number, on a black strip so the first and last block have an edge.
         using namespace frame_code;
         rect(kLeft - 0.01f, kTop - 0.01f, kWidth + 0.02f, kHeight + 0.02f, 0, 0, 0);
@@ -221,6 +323,24 @@ struct Game {
         }
     }
 
+    // If this thread wakes up after the next refresh signal, the callback still carries the
+    // old time. This gives the last signal that has passed, so a game frame starts a little
+    // late instead of one whole refresh late.
+    int64_t latestRefresh(int64_t signal) {
+        const int64_t step = signal - lastSignal;
+        lastSignal = signal;
+        // A longer step is a missed callback, unless it stays that way: then the screen got slower.
+        if (step < period * 3 / 2) longSteps = 0;
+        if (step < period * 3 / 2 || ++longSteps > 10) period = step < 100'000'000 ? step : 0;
+        if (!period) return signal;
+        timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        const int64_t late = int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec - signal;
+        return late > 0 ? signal + late / period * period : signal;
+    }
+    int64_t lastSignal = 0, period = 0;
+    int longSteps = 0;
+
     void onVsync(int64_t now) {
         if (stop) return;
         AChoreographer_postFrameCallback64(choreographer, vsync, this);
@@ -231,9 +351,18 @@ struct Game {
             countFrom = now;
             refreshes = 0;
         }
-        if (!gate && now - lastNs < 14'000'000) return;  // every second refresh at 120 Hz
+        if (mode == kMidFrame) now = latestRefresh(now);
+        if (mode != kGate && now - lastNs < 14'000'000) return;  // every second refresh at 120 Hz
         lastNs = now;
         if (!firstNs) firstNs = now;
+        if (mode == kMidFrame) {
+            if (inGame.begin()) {
+                draw(float(double(now - firstNs) * 1e-9), w, h);
+                if (inGame.end(now, period, midframeOn, log)) return;
+            }
+            stop = true;
+            return;
+        }
         drawFrame(float(double(now - firstNs) * 1e-9));
         EGLuint64KHR id = 0;
         if (nextFrameId) nextFrameId(display, surface, &id);
@@ -242,37 +371,41 @@ struct Game {
             return;
         }
         sent.push_back({frame++, id});
-        collect(gate ? 64 : 6);  // the gate needs to know about every frame
+        collect(mode == kGate ? 64 : 6);  // the gate needs to know about every frame
         if (frame % 60 == 0) fflush(log);
     }
     static void vsync(int64_t now, void* self) { static_cast<Game*>(self)->onVsync(now); }
 
     void run() {
+        if (mode == kMidFrame) setpriority(PRIO_PROCESS, 0, kDrawingPriority);
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         eglInitialize(display, nullptr, nullptr);
-        const EGLint want[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
-        EGLConfig config = nullptr;
+        const EGLint want[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+                               EGL_SURFACE_TYPE, EGL_WINDOW_BIT | (mode == kMidFrame ? EGL_PBUFFER_BIT : 0), EGL_NONE};
         EGLint n = 0;
         eglChooseConfig(display, want, &config, 1, &n);
-        const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-        EGLContext context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
-        surface = eglCreateWindowSurface(display, config, window, nullptr);
+        const EGLint version[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, mode == kMidFrame ? 1 : 0, EGL_NONE};
+        context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
+        // With MidFrame the window belongs to the thread in screen.h, here is only a stand-in.
+        const EGLint tiny[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+        surface = mode == kMidFrame ? eglCreatePbufferSurface(display, config, tiny) : eglCreateWindowSurface(display, config, window, nullptr);
         log = fopen(logPath.c_str(), "a");
         if (n > 0 && log && surface != EGL_NO_SURFACE && eglMakeCurrent(display, surface, surface, context)) {
-            if (strstrExt("EGL_ANDROID_get_frame_timestamps") && eglSurfaceAttrib(display, surface, EGL_TIMESTAMPS_ANDROID, EGL_TRUE)) {
+            if (mode != kMidFrame && strstrExt("EGL_ANDROID_get_frame_timestamps") && eglSurfaceAttrib(display, surface, EGL_TIMESTAMPS_ANDROID, EGL_TRUE)) {
                 nextFrameId = reinterpret_cast<PFNEGLGETNEXTFRAMEIDANDROIDPROC>(eglGetProcAddress("eglGetNextFrameIdANDROID"));
                 frameTimes = reinterpret_cast<PFNEGLGETFRAMETIMESTAMPSANDROIDPROC>(eglGetProcAddress("eglGetFrameTimestampsANDROID"));
             }
-            color = program(kColorFragment);
+            color = program(kColorFragment, kColorVertex);
             world = program(kWorldFragment);
             glGenVertexArrays(1, &vao);
             glBindVertexArray(vao);
-            if (gate) makeTexture();
+            if (!prepare()) stop = true;
             ALooper_prepare(0);
             choreographer = AChoreographer_getInstance();
             AChoreographer_postFrameCallback64(choreographer, vsync, this);
             while (!stop) ALooper_pollOnce(50, nullptr, nullptr, nullptr);
             collect(0);
+            inGame.close();
         }
         if (log) fclose(log);
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -290,9 +423,10 @@ struct Game {
 
 #define JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_midframe_testgame_GameActivity_##name
 
-JNI(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring path, jboolean gate) {
+JNI(jlong, start)(JNIEnv* env, jobject, jobject surface, jstring path, jint mode, jobject assets) {
     Game* g = new Game;
-    g->gate = gate;
+    g->mode = Mode(mode);
+    g->assets = AAssetManager_fromJava(env, assets);  // the activity keeps it alive
     g->window = ANativeWindow_fromSurface(env, surface);
     const char* p = env->GetStringUTFChars(path, nullptr);
     g->logPath = p;
@@ -305,6 +439,13 @@ JNI(void, stop)(JNIEnv*, jobject, jlong handle) {
     g->stop = true;
     g->thread.join();
     delete g;
+}
+JNI(void, setMidFrame)(JNIEnv*, jobject, jboolean on) { midframeOn = on; }
+JNI(void, setSecondsLeft)(JNIEnv*, jobject, jint seconds) { secondsLeft = seconds; }
+// Switches MidFrame if the tap was on the button. Returns 1 or 0 for the new state, -1 for a miss.
+JNI(jint, press)(JNIEnv*, jobject, jfloat x, jfloat y) {
+    if (x < kButtonLeft || x > kButtonLeft + kButtonWidth || y < kButtonTop || y > kButtonTop + kButtonHeight) return -1;
+    return (midframeOn = !midframeOn) ? 1 : 0;
 }
 JNI(void, count)(JNIEnv*, jobject, jint tap, jint swipe, jint two) {
     counts.tap = tap;
