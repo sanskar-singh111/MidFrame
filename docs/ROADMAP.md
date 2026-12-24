@@ -115,6 +115,8 @@ The plan was:
   test game: two OpenGL contexts in one app, here the player's and Android's own for the text. But
   the test game did ask after every frame when it hung, in both of its threads, so asking less often
   is not what the two have in common. One hang each does not prove a cause.
+- Looked for the hang in the test game for two hours over USB: it did not come back, 59.6 generated
+  frames per second on average. That does not prove that it is fixed, the cause is still open.
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 

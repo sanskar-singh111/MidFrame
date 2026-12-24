@@ -103,6 +103,29 @@ MidFrame on the whole time, cable out, ten rounds of the route (`in_game_town_10
 The first scene, flat with moving squares, gave nearly the same: 59.5 generated frames per second in 60
 seconds and over 10 minutes (`in_game_10min.csv`), 11.1 ms GPU median and 16.8 ms of added delay.
 
+## Two hours over USB
+
+This run looked for the GPU hang that is described below. MidFrame on the whole time, screen at 14%
+brightness, nobody touched the phone (`in_game_town_2h.csv`, one row per second):
+
+| | First 10 minutes | Last 10 minutes |
+|---|---|---|
+| Generated frames on the screen | 59.57 per second | 59.53 per second |
+| Game frames on the screen | 59.58 per second | 59.55 per second |
+| GPU time of MidFrame, median | 10.4 ms | 10.4 ms |
+| Start of a game frame to the screen, median | 40.7 ms | 40.6 ms |
+
+- **Hangs: none.** The game logged no stall of more than 500 ms, the longest gap between two pictures was
+  34 ms, and the game never had to be started again. The phone's log has no GPU fault in these two hours.
+- **This does not prove that the hang is fixed.** Its cause is still unknown, so there is no known
+  fix. If it came at random, once every 40 minutes on average, a run of two hours would still miss it
+  about one time in 20. A rarer hang would be missed more often.
+- 6 of the 7200 seconds showed fewer than 57 generated frames, the slowest 55. They all came within 9
+  seconds, after 28 minutes, while the phone was starting and closing other apps in the background.
+- **Heat:** the battery went from 33.1 to 34.8 C, 35.1 C at most, while it was charging. The phone never
+  reported a raised thermal status.
+- The cable was in and the battery charged from 19% to 78%, so this says nothing about battery use.
+
 ## What did not work
 
 - **The HUD in the picture that MidFrame reads.** See above.
@@ -115,7 +138,8 @@ seconds and over 10 minutes (`in_game_10min.csv`), 11.1 ms GPU median and 16.8 m
   minutes over USB, nor in 4.8 minutes with the battery reported as unplugged. Now there is one thread
   and one context, and in 10 minutes over USB and 10 on battery there was no hang. But a similar hang
   later happened once in a test build of the app's player, which has no second thread. So the second
-  thread is no longer the likely cause. **The cause is unknown**, see the roadmap.
+  thread is no longer the likely cause. It did not come back in two hours over USB, which does not prove
+  that it is fixed. **The cause is unknown**, see the roadmap.
 - **Swapping the game's frame at the end of the same game frame.** That adds only 8.5 ms of delay, but
   the swap waits for the GPU, and then the next frame starts late. 57.4 and 57.8 generated frames per
   second in 60 seconds, and down to 54 for minutes at a time, when the phone ran its GPU a step slower.
@@ -145,4 +169,5 @@ python3 android/testgame/measure.py on
 python3 android/testgame/measure.py off
 python3 android/testgame/measure.py long            10 minutes, starts when the cable is pulled
 python3 android/testgame/measure.py long --fetch    its numbers, once the cable is back in
+python3 android/testgame/measure.py long --minutes 120      two hours over USB, with the phone's log
 ```

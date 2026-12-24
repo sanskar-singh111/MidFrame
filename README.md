@@ -212,8 +212,9 @@ generated frame with the HUD in the picture (top) and drawn afterwards (bottom),
 
 This only works when MidFrame is built into the game: only the game has its picture without the HUD.
 
-An earlier version froze for 7.6 seconds in a 10 minute run, and the cause is not known. The town is a light
-scene. A heavy game leaves the GPU less time. All numbers and what did not work:
+An earlier version froze for 7.6 seconds in a 10 minute run, and the cause is not known. It did not happen
+again in a 2 hour run, but that does not prove that it is fixed. The town is a light scene. A heavy game
+leaves the GPU less time. All numbers and what did not work:
 [docs/IN_GAME.md](docs/IN_GAME.md).
 
 ## Live mode: no-go on the test phone
