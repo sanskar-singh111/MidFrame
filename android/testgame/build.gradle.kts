@@ -26,6 +26,8 @@ android {
             version = "3.22.1"
         }
     }
+    // The engine's shaders, from where the engine keeps them.
+    sourceSets["main"].assets.srcDirs("../../engine/shaders")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

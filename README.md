@@ -27,6 +27,7 @@ What we changed is listed under [Credits](#credits).
 | Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
 | Speed at full GPU speed, Mali-G610 MC6 | 2.9 to 3.4 ms per frame at 1280x720, the goal is under 4 ms. 4.0 ms at 1600x720 (one run) |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
+| Built into a 60 fps game | 59.5 generated frames per second on the screen, also after 10 minutes on battery. Adds 16.8 ms of delay |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
 
 The phone often ran its GPU slower than full speed, see [Speed on a phone](#speed-on-a-phone).
@@ -187,6 +188,24 @@ The phone never reported a raised thermal status.
 the phone picks for playback, so it says nothing about ten minutes at full speed. The
 older run (`docs/endurance_720p.csv`) was at a low clock too. Other phones
 have not been tested either.
+
+## Inside a game
+
+The test game in `android/testgame` draws 60 fps and has MidFrame built in, with a button to switch it
+on and off. It reads the game's own textures, so there is no capture and no overlay. Here the
+iQOO Neo 7 does keep its screen at 120 Hz. The game draws 1600x720, 60 seconds each:
+
+| | MidFrame on | Off |
+|---|---|---|
+| Generated frames on the screen | **59.5 per second** | 0 |
+| Game frames on the screen | 59.5 per second | 59.5 per second |
+| GPU time of MidFrame per generated frame, median | 11.1 ms | none |
+| Start of a game frame to the screen, median | 40.6 ms | 23.9 ms |
+
+In 10 minutes on battery no second had fewer than 58 generated frames, and the battery stayed at 32 to
+33 C. An earlier version with a second thread froze for 7.6 seconds in the same run, and the cause is
+not known. The test game is a simple scene. A heavy game leaves the GPU less time. All numbers and what
+did not work: [docs/IN_GAME.md](docs/IN_GAME.md).
 
 ## Live mode: no-go on the test phone
 

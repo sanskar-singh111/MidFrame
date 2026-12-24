@@ -75,12 +75,23 @@ The plan was:
 - README with demo and results first, phone measurements, and what failed.
 - Gate: self-test, benchmark and 60 seconds of playback pass with the release APK on the phone.
 
-## Phase 5: MidFrame inside a game (planned, not built)
+## Phase 5: MidFrame inside a game (built, gate passed)
 - The test game draws 60 fps, MidFrame builds the frames in between, and the game itself
-  shows 120 fps.
+  shows 120 fps. A button switches it on and off.
 - No capture, no overlay, no accessibility service. The game owns its picture and its
   screen, so nothing has to be copied from another app.
-- To find out first: does the phone hold 120 Hz when the game itself shows 120 fps?
+- First question: does the phone hold 120 Hz when the game itself shows 120 fps? **Yes**,
+  119 different frames per second for 60 seconds, without touches and with swipes.
+- Goal: 57 generated frames per second. **Passed**, 59.5 in 60 seconds and over 10 minutes on
+  battery, 11.1 ms GPU median, 16.8 ms added delay, no heat. Numbers are in IN_GAME.md.
+- Open: a version with a second OpenGL thread hung the GPU once, cause not known. It was
+  replaced.
+- Open: only 8.5 ms of added delay is possible, but then the phone shows 54 to 58 generated
+  frames per second.
+- Open: the app's player asks after every frame if the GPU clock changed. In the test game that
+  question alone cost 5 to 10 ms per frame. Not checked if it slows the player down.
+- Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
+  is heavy for the GPU, other phones.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,
