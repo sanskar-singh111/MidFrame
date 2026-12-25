@@ -11,8 +11,8 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | First question: 120 Hz on the screen and 60 fps in the game? | **Yes** |
 | 1. The volume button or a message drops the screen to 60 Hz | **Solved**, 0 s below 120 Hz in 60 seconds |
 | 2. The game draws straight into MidFrame, with generated frames | **59.2 generated frames per second**, 39.9 ms of added delay |
-| 3. Pass touches on to the game, also two fingers | **Works with touches sent by command**, 0.4 ms later than without MidFrame. Real fingers not tested yet |
-| 4. A heavy game | **Only just, and not when the phone is hot**: 59.05 generated frames per second in 60 seconds, 58.12 over 10 minutes, 54 at 44 °C |
+| 3. Pass touches on to the game, also two fingers | **Works, also with real fingers**, 0.4 ms later than without MidFrame |
+| 4. A heavy game | **Not in real play**: 59.05 generated frames per second on a fixed route with lower graphics, 58.12 over 10 minutes, but 52.79 played by hand. Good for games that need up to 10 ms of GPU time per frame |
 | 5. Without a computer | not started |
 
 ## First question: 120 Hz and 60 fps at the same time
@@ -120,7 +120,10 @@ sent by command to the phone's own screen, 60 seconds:
 
 - It takes no frames away: on the same route through the shooter demo 54.37 generated frames per second with
   swipes on the phone's screen, 54.07 with swipes straight into the game. Both on a hot phone, see step 4.
-- **Real fingers were not tested yet.**
+- **Real fingers**, 70 seconds in the test game: 4161 finger events, up to three fingers at once. The game logged 973 downs, ups and cancels, the
+  same ones in the same order. Three more came in the last 0.2 seconds, after its log had been read. From the touch until the game
+  has it: 8.2 ms median, 13.4 ms at the 95th percentile. There is no run without MidFrame by hand to compare with.
+- In the shooter demo by hand 6465 finger events were passed on, 5 ms after the touch in the median.
 
 ## Step 4: a heavy game
 
@@ -156,6 +159,19 @@ lamps up to 12 m away instead of 22.
   that sensor are 41, 44 and 46 °C.
 - **It depends on what is on the screen.** With one and two fingers in turns that turn the camera hard twice a second and
   walk with the stick, instead of the route: 52.02 with lower graphics. A view of the whole hall costs far more than a wall.
+- **Played by hand it misses the goal.** 75 seconds with real fingers and lower graphics: 52.79 generated frames per second, 44 of the 75 seconds at
+  57 or more. The first minute made 56.5. In the last 15 seconds the game needed 19 to 20 ms per frame, the phone was at 43 °C, and it fell to 38.
+- **Which games it can handle.** All runs at 1600x720 together, second by second, about 1150 seconds. The time is from the moment the game hands a
+  picture over until the GPU is done with it, next to the engine:
+
+  | GPU work of the game per frame | Generated frames per second | Seconds with at least 57 |
+  |---|---|---|
+  | up to 10 ms | 59.0 | 95 to 100% |
+  | 10 to 12 ms | 58.3 | 84% |
+  | 12 to 14 ms | 55.9 | 55% |
+  | 14 to 16 ms | 52.5 | 22% |
+  | over 16 ms | 34 to 43 | 0 to 5% |
+
 - **The delay is too long.** The goal of step 2 was under 50 ms. About two finished pictures wait in the demo's own queue
   before MidFrame gets them, median 36 ms, because the demo draws a little more than the 60 per second that its display shows.
 - **How it looks.** The demo is blocky already at normal graphics, its 3D part is 960x432 on a screen of 2400x1080. Both changes make it a little

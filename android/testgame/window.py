@@ -203,7 +203,7 @@ def on(name, args, events):
         shell(f"rm -f {JAR} {TPS_FILE}")
 
 
-def report(name, seconds, known):
+def report(name, seconds, known, settle=SETTLE):
     rows = [list(map(int, l.split(","))) for l in open(OUT / f"{name}_window.csv") if l.count(",") == 4 and l.endswith("\n")]
     if not rows:
         sys.exit("The app logged no picture:\n" + shell(f"tail -3 {FILES}/report.txt; logcat -d -t 200 | grep -E 'AndroidRuntime|MidFrame' | tail -12", check=False))
@@ -211,7 +211,7 @@ def report(name, seconds, known):
     helper = [l.strip().split(",") for l in open(OUT / f"{name}.csv")]
     helper = [(v[0], int(v[1]), v[2:]) for v in helper if len(v) > 1 and v[1].isdigit()]
     swipes = [t for w, t, v in helper if w == "swipe" or w == "sent" and v[1] == "0"]
-    begin = swipes[0] - 250 * 10**6 if swipes else first + SETTLE * 10**9
+    begin = swipes[0] - 250 * 10**6 if swipes else first + settle * 10**9
     end = begin + seconds * 10**9
     inside = lambda t: begin <= t < end
 
@@ -340,6 +340,6 @@ if __name__ == "__main__":
         sys.exit()
     if not args.report:
         on(args.name, args, GATE if args.events else [])
-    passed = report(args.name, args.seconds, args.game == "test")
+    passed = report(args.name, args.seconds, args.game == "test", GAMES[args.game][1])
     print("  PASSED" if passed else "  FAILED")
     sys.exit(not passed)

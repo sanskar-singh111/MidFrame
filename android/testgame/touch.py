@@ -71,8 +71,11 @@ def report(name, args):
         print("  " + ", ".join(f"{sum(a == k for a, _, _ in came)} {text}" for k, text in NAMES.items()))
         print(f"  from the finger's own time until it is passed on: {spread([d for *_, d in came])}")
         if args.game == "test":
-            same = [a for a, _, _ in came if a != 2] == [g[2] for g in seen]
-            print(f"  the game saw {len(seen)} downs and ups, {'the same ones in the same order' if same else 'NOT the same ones'}")
+            sent = [(int(v[1]), int(v[2]), int(v[3])) for v in lines if v[0] == "finger" and v[2] != "2"]
+            late = sent[len(seen):]  # the hand still plays while the game's log is read
+            same = [s[1:] for s in sent[:len(seen)]] == [g[2:4] for g in seen] and (not late or sent[-1][0] - late[0][0] < 2 * 10**9)
+            print(f"  the game saw {len(seen)} downs and ups, {'the same ones in the same order' if same else 'NOT the same ones'}; "
+                  f"{len(late)} came after its log was read")
             ok &= same
     else:
         sent = [(int(v[2]), int(v[3]), int(v[4]), list(map(float, v[5:9]))) for v in lines if v[0] == "sent"]
