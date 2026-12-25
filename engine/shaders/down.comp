@@ -3,6 +3,9 @@
 // Each texel holds the brightness of four points around it, at (-1,-1), (1,-1),
 // (-1,1) and (1,1), so one texture read gives the search four samples.
 // Points under the HUD are stored as -1, which means "do not compare".
+//
+// On one coarse level it also counts how many points have which brightness. If those
+// numbers change a lot from one frame to the next, that is a sign of a scene cut.
 precision highp float;
 precision highp int;
 precision mediump sampler2D;
@@ -10,7 +13,9 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform sampler2D uSrc;
 layout(binding = 1) uniform sampler2D uHud;
 layout(rgba8_snorm, binding = 0) writeonly uniform mediump image2D uOut;
+layout(std430, binding = 1) buffer Shades { uint shade[16]; };
 layout(location = 0) uniform int uFirst;  // 1: full-size frame with HUD scores, 2: without, 0: a level
+layout(location = 1) uniform int uCount;
 
 const vec2 POINT[4] = vec2[4](vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
 // Only sure HUD is masked. A lower limit also hides slow background and costs
@@ -40,4 +45,5 @@ void main() {
         }
     }
     imageStore(uOut, p, o);
+    if (uCount == 1 && o[0] >= 0.0) atomicAdd(shade[min(int(o[0] * 16.0), 15)], 1u);
 }

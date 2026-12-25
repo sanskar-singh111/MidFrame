@@ -4,12 +4,18 @@
 
 namespace midframe {
 
+// What the shaders count for one pair, and how many points of a frame have which brightness.
+struct Counts { GLuint bad, total, moved; float limit, changed; };
+constexpr int kShades = 16;
+constexpr int kShadesLevel = 3;  // 100x45 points of a frame of 1600x720
+
 Engine::~Engine() { destroy(); }
 
 void Engine::destroy() {
     if (!textures_.empty()) glDeleteTextures(GLsizei(textures_.size()), textures_.data());
     for (GLuint p : programs_) glDeleteProgram(p);
-    if (statsBuf_) glDeleteBuffers(1, &statsBuf_);
+    if (stats_[0]) glDeleteBuffers(2, stats_);
+    if (shades_[0]) glDeleteBuffers(2, shades_);
     if (copyFbo_[0]) glDeleteFramebuffers(2, copyFbo_);
     textures_.clear();
     programs_.clear();
@@ -19,8 +25,8 @@ void Engine::destroy() {
         pyramid_[i].clear();
         motion_[i].clear();
         copyFbo_[i] = 0;
+        stats_[i] = shades_[i] = 0;
     }
-    statsBuf_ = 0;
     count_ = 0;
     hasPast_ = false;
 }
@@ -130,10 +136,16 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
         scratch_.push_back(makeTexture((l.w + 3) / 4, (l.h + 3) / 4, GL_RGBA16F, GL_LINEAR));
     out_ = makeTexture(cfg.width, cfg.height, GL_RGBA8, GL_LINEAR);
 
-    glGenBuffers(1, &statsBuf_);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
-    const GLuint none[3] = {0, 0, 0};
-    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof none, none, GL_DYNAMIC_COPY);
+    const Counts none = {};
+    const GLuint empty[kShades] = {};
+    glGenBuffers(2, stats_);
+    glGenBuffers(2, shades_);
+    for (int i = 0; i < 2; i++) {
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats_[i]);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof none, &none, GL_DYNAMIC_COPY);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, shades_[i]);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof empty, empty, GL_DYNAMIC_COPY);
+    }
 
     if (GLenum e = glGetError()) {
         error_ = "OpenGL error " + std::to_string(e) + " while creating textures";
@@ -144,11 +156,16 @@ bool Engine::init(const ShaderLoader& load, const Config& cfg) {
 }
 
 void Engine::buildPyramid() {
+    const GLuint empty[kShades] = {};
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, shades_[newest_]);
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof empty, empty);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, shades_[newest_]);
     glUseProgram(pDown_);
     bindTexture(1, hud_[newest_]);
     for (size_t l = 0; l < levels_.size(); l++) {
         bindTexture(0, l == 0 ? color_[newest_] : pyramid_[newest_][l - 1]);
         glUniform1i(0, l > 0 ? 0 : cfg_.hudLock ? 1 : 2);
+        glUniform1i(1, l == std::min(size_t(kShadesLevel), levels_.size() - 1));
         glBindImageTexture(0, pyramid_[newest_][l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8_SNORM);
         dispatch(levels_[l].w, levels_[l].h);
         barrier();
@@ -181,7 +198,7 @@ void Engine::pushFrame(GLuint texture) {
 
     mark("hud");
     glUseProgram(pHud_);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, statsBuf_);  // did the last pair move?
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, stats_[motionNow_]);  // did the last pair move?
     bindTexture(0, color_[count_ == 2 ? prev : newest_]);
     bindTexture(1, color_[newest_]);
     bindTexture(2, hud_[prev]);
@@ -193,7 +210,7 @@ void Engine::pushFrame(GLuint texture) {
     buildPyramid();
     mark(nullptr);
 
-    // The motion found for the last pair becomes a hint for the next one.
+    // The motion found for the last pair becomes a hint for the next one, and its counts too.
     if (searched_) {
         motionNow_ ^= 1;
         hasPast_ = true;
@@ -208,10 +225,13 @@ Result Engine::generate(float t) {
     std::vector<GLuint>& motion = motion_[motionNow_];
     const std::vector<GLuint>& past = motion_[motionNow_ ^ 1];
 
-    const GLuint zero[3] = {0, 0, 0};
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
-    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, zero);
-    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, statsBuf_);
+    const Counts zero = {};
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats_[motionNow_]);
+    glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, sizeof zero, &zero);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, shades_[a]);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, shades_[b]);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, stats_[motionNow_ ^ 1]);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, stats_[motionNow_]);
 
     for (int l = int(levels_.size()) - 1; l >= 0; l--) {
         const bool coarsest = l == int(levels_.size()) - 1;
@@ -237,6 +257,8 @@ Result Engine::generate(float t) {
         glUseProgram(pMedian_);
         bindTexture(0, scratch_[l]);
         glUniform1i(0, l == 0);
+        glUniform4f(1, cfg_.cutFraction, cfg_.cutFractionChanged, cfg_.cutChange, cfg_.cutChangeFull);
+        glUniform2f(2, cfg_.cutFractionCalm, cfg_.cutCalm);
         glBindImageTexture(0, motion[l], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
         dispatch(gw, gh);
         barrier();
@@ -250,8 +272,7 @@ Result Engine::generate(float t) {
     bindTexture(2, motion[0]);
     bindTexture(3, hud_[b]);
     glUniform1f(0, t);
-    glUniform1f(1, cfg_.cutFraction);
-    glUniform1i(2, cfg_.hudLock);
+    glUniform1i(1, cfg_.hudLock);
     glBindImageTexture(0, out_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
     dispatch((cfg_.width + 1) / 2, (cfg_.height + 1) / 2);  // one step per 2x2 pixels
     barrier();
@@ -262,12 +283,13 @@ Result Engine::generate(float t) {
 Stats Engine::readStats() const {
     Stats s;
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, statsBuf_);
-    if (auto* p = static_cast<const GLuint*>(
-            glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, 8, GL_MAP_READ_BIT))) {
-        s.badBlocks = p[0];
-        s.totalBlocks = p[1];
-        s.sceneCut = float(p[0]) > cfg_.cutFraction * float(std::max(p[1], 1u));
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, stats_[motionNow_]);
+    if (auto* p = static_cast<const Counts*>(
+            glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, sizeof(Counts), GL_MAP_READ_BIT))) {
+        s.badBlocks = p->bad;
+        s.totalBlocks = p->total;
+        s.changed = p->changed;
+        s.sceneCut = float(p->bad) > p->limit * float(std::max(p->total, 1u));
         glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
     }
     return s;

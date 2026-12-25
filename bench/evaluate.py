@@ -142,6 +142,15 @@ def check():
         real = clip[0::2]
         expect(any(np.array_equal(made[c - 1], real[k]) for k in (c - 1, c)), f"cut {c} shows a real frame")
 
+    # A quarter of the picture is the same plain wall before and after the cut, so it matches by chance. A mirrored
+    # place even has the same brightness.
+    place = clip[2:12:2]
+    for what, seq in (("another place", clip[20:42:2].copy()), ("a mirrored place", np.concatenate([place, np.flip(place, 2)]))):
+        seq[:, :, : seq.shape[2] // 4, :3] = (110, 90, 130)
+        _, log = interpolate(seq)
+        cuts = [int(l[0]) for l in log if l[3] == "1"]
+        expect(cuts == [5], f"cut to {what} with the same wall found at pairs {cuts}, expected [5]")
+
     for s, floor in FLOOR.items():
         out, _ = score(s, load_scene(SCENES.index(s), 1280, 720, 41), baselines=False)
         got = out["midframe"][:, 0].mean()
