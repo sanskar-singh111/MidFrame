@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.Parcel;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.InputDevice;
@@ -42,7 +43,11 @@ import java.nio.ByteBuffer;
  * With the name of the app's bridge the game draws straight into the app, and the app counts the pictures.
  * With a rate the virtual display runs at that rate and not at the screen's.
  *
- * Commands on standard input, one per line: swipes <every ms> <refocus 0|1>, stop, volume, notify, quit.
+ * Commands on standard input, one per line: swipes <every ms> <refocus 0|1> [path ...], stop, volume, notify,
+ * front <screen width> <height>: the swipes go to the phone's own screen from now on,
+ * fingers <width> <height> <seconds> [direct], quit.
+ * A path is x,y,x,y,hold: from and to as shares of the picture, and how long the finger rests at the end, ms.
+ * Several paths take turns.
  * It ends when the input ends, so nothing is left behind if the cable is pulled.
  * Everything it sees goes to standard output as "what,time in ns,...", in the clock of the game's log.
  */
@@ -54,7 +59,7 @@ public class Behind {
         StringBuilder line = new StringBuilder(what).append(',').append(System.nanoTime());
         for (Object o : more) line.append(',').append(o);
         out.println(line);
-        if (!what.equals("picture")) out.flush();
+        if (!what.equals("picture") && !what.equals("finger") && !what.equals("sent")) out.flush();
     }
 
     /** The shell has no app of its own, so the parts of a Context that the system checks are filled in here. */
@@ -134,14 +139,80 @@ public class Behind {
         return reader.getSurface();
     }
 
-    /** Asks the app for its surface. The app only answers the shell. */
-    static Surface surfaceOf(String bridge, Context context) throws Exception {
+    /** The app's touches, one call for each event, in order. */
+    static class Fingers extends Binder {
+        final int w, h;
+        Fingers(int w, int h) { this.w = w; this.h = h; }
+
+        @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
+            if (code != IBinder.FIRST_CALL_TRANSACTION) return false;
+            try {
+                long down = data.readLong(), at = data.readLong();
+                int action = data.readInt(), n = data.readInt();
+                MotionEvent.PointerProperties[] who = new MotionEvent.PointerProperties[n];
+                MotionEvent.PointerCoords[] where = new MotionEvent.PointerCoords[n];
+                for (int i = 0; i < n; i++) {
+                    who[i] = new MotionEvent.PointerProperties();
+                    who[i].id = data.readInt();
+                    who[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+                    where[i] = new MotionEvent.PointerCoords();
+                    where[i].x = data.readFloat() * w;
+                    where[i].y = data.readFloat() * h;
+                    where[i].pressure = data.readFloat();
+                    where[i].size = 1;
+                }
+                if (id > 0) send(MotionEvent.obtain(down, at, action, n, who, where, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0), id, 0);
+                log("finger", action & 0xFF, n, SystemClock.uptimeMillis() - at);
+            } catch (Exception e) {
+                log("error", "finger", e, e.getCause());
+            }
+            return true;
+        }
+    }
+
+    static void send(MotionEvent e, int display, int mode) throws Exception {
+        setDisplay.invoke(e, display);
+        inject.invoke(input, e, mode);
+        e.recycle();
+    }
+
+    /** One finger or two. On the phone's own screen they go to the app in front and from there to the game, like a real hand's. */
+    static void twoFingers(int w, int h, boolean second, int display) throws Exception {
+        MotionEvent.PointerProperties[] who = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+        MotionEvent.PointerCoords[] where = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+        for (int i = 0; i < 2; i++) {
+            who[i].id = i;
+            who[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            where[i].pressure = where[i].size = 1;
+        }
+        long down = SystemClock.uptimeMillis();
+        int last = second ? 16 : 14, ups = 0;
+        for (int step = 0; step <= last; step++) {
+            float s = Math.min(1f, step / 14f);
+            where[0].x = w * 0.14f; where[0].y = h * (0.75f - 0.15f * s);   // a stick at the left, pushed up
+            where[1].x = w * (0.55f + 0.2f * s); where[1].y = h * 0.4f;     // looks to the right
+            int action = MotionEvent.ACTION_MOVE, n = second && step >= 1 && step <= 15 ? 2 : 1;
+            if (step == 0) action = MotionEvent.ACTION_DOWN;
+            else if (step == last) action = MotionEvent.ACTION_UP;
+            else if (second && step == 1) action = MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+            else if (second && step == 15) action = MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+            long at = SystemClock.uptimeMillis();
+            log("sent", at, action & 0xFF, n, where[0].x / w, where[0].y / h, n > 1 ? where[1].x / w : -1, n > 1 ? where[1].y / h : -1);
+            send(MotionEvent.obtain(down, at, action, n, who, where, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0), display, 0);
+            Thread.sleep(8);
+        }
+    }
+
+    /** Asks the app for its surface, and gives it the end for the touches. The app only answers the shell. */
+    static Surface surfaceOf(String bridge, Context context, Fingers touches) throws Exception {
         Object activities = Class.forName("android.app.ActivityManager").getDeclaredMethod("getService").invoke(null);
         Method get = activities.getClass().getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class);
         IBinder token = new Binder();
         Object provider = field(get.invoke(activities, bridge, 0, token, "midframe"), "provider");
         Method call = provider.getClass().getMethod("call", AttributionSource.class, String.class, String.class, String.class, Bundle.class);
-        Bundle answer = (Bundle) call.invoke(provider, context.getAttributionSource(), bridge, "surface", null, null);
+        Bundle ours = new Bundle();
+        ours.putBinder("touches", touches);
+        Bundle answer = (Bundle) call.invoke(provider, context.getAttributionSource(), bridge, "surface", null, ours);
         answer.setClassLoader(Surface.class.getClassLoader());
         Surface surface = answer.getParcelable("surface", Surface.class);
         if (surface == null) throw new IllegalStateException("the app has no surface yet");
@@ -150,26 +221,29 @@ public class Behind {
 
     static Object taskManager, input;
     static Method focusTopTask, focused, inject, setDisplay;
-    static int id;
+    static volatile int id;
     static volatile int every = 0;
     static volatile boolean refocus;
+    static volatile int[] front;  // width and height of the phone's own screen, if the swipes go there
+    static volatile float[][] paths = {{0.375f, 0.5f, 0.625f, 0.5f, 0}};
 
     static void touch(int action, long down, float x, float y) throws Exception {
         MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 1f, 1f, 0, 1f, 1f, 0, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        setDisplay.invoke(e, id);
+        setDisplay.invoke(e, front != null ? 0 : id);
         inject.invoke(input, e, 2);  // 2: wait until the game has handled it
         e.recycle();
     }
 
-    static void swipe(int w, int h) throws Exception {
+    static void swipe(int w, int h, float[] p) throws Exception {
         long down = SystemClock.uptimeMillis();
-        touch(MotionEvent.ACTION_DOWN, down, w * 0.375f, h * 0.5f);
+        touch(MotionEvent.ACTION_DOWN, down, w * p[0], h * p[1]);
         for (int i = 1; i <= 12; i++) {
             Thread.sleep(16);
-            touch(MotionEvent.ACTION_MOVE, down, w * (0.375f + 0.25f * i / 12), h * 0.5f);
+            touch(MotionEvent.ACTION_MOVE, down, w * (p[0] + (p[2] - p[0]) * i / 12), h * (p[1] + (p[3] - p[1]) * i / 12));
         }
-        touch(MotionEvent.ACTION_UP, down, w * 0.625f, h * 0.5f);
+        Thread.sleep((long) p[4]);
+        touch(MotionEvent.ACTION_UP, down, w * p[2], h * p[3]);
         log("swipe");
         if (refocus) {
             focusTopTask.invoke(taskManager, 0);
@@ -221,7 +295,7 @@ public class Behind {
         inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
         setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
 
-        Surface surface = args.length > 4 ? surfaceOf(args[4], context) : counter(w, h);
+        Surface surface = args.length > 4 ? surfaceOf(args[4], context, new Fingers(w, h)) : counter(w, h);
 
         // The same flags as scrcpy, and the one more.
         int flags = 0;
@@ -246,10 +320,15 @@ public class Behind {
         watcher.start();
         Thread fingers = new Thread(() -> {
             try {
-                while (true) {
+                for (int turn = 0; ; ) {
                     int wait = every;
-                    if (wait > 0) swipe(w, h);
-                    Thread.sleep(wait > 0 ? Math.max(10, wait - 220) : 50);
+                    float[] p = paths[turn % paths.length];
+                    if (wait > 0) {
+                        int[] f = front;
+                        swipe(f != null ? f[0] : w, f != null ? f[1] : h, p);
+                        turn++;
+                    }
+                    Thread.sleep(wait > 0 ? Math.max(10, wait - 220 - (long) p[4]) : 50);
                 }
             } catch (Exception e) {
                 log("error", "swipe", e, e.getCause());
@@ -264,8 +343,24 @@ public class Behind {
             String[] v = line.trim().split(" ");
             try {
                 switch (v[0]) {
-                    case "swipes": refocus = v[2].equals("1"); every = Integer.parseInt(v[1]); break;
+                    case "swipes":
+                        if (v.length > 3) {
+                            float[][] all = new float[v.length - 3][5];
+                            for (int i = 0; i < all.length; i++) for (int k = 0; k < 5; k++) all[i][k] = Float.parseFloat(v[i + 3].split(",")[k]);
+                            paths = all;
+                        }
+                        refocus = v[2].equals("1");
+                        every = Integer.parseInt(v[1]);
+                        break;
                     case "stop": every = 0; break;
+                    case "front": front = new int[]{Integer.parseInt(v[1]), Integer.parseInt(v[2])}; break;
+                    case "fingers":  // fingers <width> <height> <seconds> [direct]: in turns one finger and two, on the phone's own screen or straight on the game's
+                        long until = SystemClock.uptimeMillis() + 1000 * Long.parseLong(v[3]);
+                        for (int i = 0; SystemClock.uptimeMillis() < until; i++) {
+                            twoFingers(Integer.parseInt(v[1]), Integer.parseInt(v[2]), i % 2 == 1, v.length > 4 ? id : 0);
+                            Thread.sleep(350);
+                        }
+                        break;
                     case "volume":  // the same command as in the earlier runs
                         log("volume");
                         new ProcessBuilder("input", "keyevent", "VOLUME_DOWN").start().waitFor();

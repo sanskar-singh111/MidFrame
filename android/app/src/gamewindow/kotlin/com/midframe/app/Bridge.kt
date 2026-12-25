@@ -9,8 +9,9 @@ import android.os.Process
 import android.view.Surface
 
 /**
- * Hands the surface for the game's pictures to the helper, which makes the virtual display. Only the
- * USB shell gets it: whoever has the surface decides what MidFrame shows.
+ * Hands the surface for the game's pictures to the helper, which makes the virtual display, and takes the
+ * helper's end for the touches. Only the USB shell gets through: whoever has the surface decides what MidFrame
+ * shows, and whoever gets the touches sees what is typed.
  */
 class Bridge : ContentProvider() {
     companion object {
@@ -21,6 +22,7 @@ class Bridge : ContentProvider() {
         if (Binder.getCallingUid() != Process.SHELL_UID) throw SecurityException("only for the USB shell")
         val giveUp = System.nanoTime() + 5_000_000_000
         while (surface == null && System.nanoTime() < giveUp) Thread.sleep(20)
+        extras?.getBinder("touches")?.let { Touches.game = it }
         return Bundle().apply { putParcelable("surface", surface) }
     }
 

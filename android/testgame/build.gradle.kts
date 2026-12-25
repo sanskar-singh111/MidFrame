@@ -31,6 +31,12 @@ android {
     }
     buildTypes {
         release { signingConfig = signingConfigs.getByName(if (releaseKey == null) "debug" else "release") }
+        // For touch.py. Installs next to the released test game, which has another signature.
+        create("fingers") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".fingers"
+        }
     }
     externalNativeBuild {
         cmake {

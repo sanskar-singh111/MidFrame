@@ -120,7 +120,7 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
-## Game window: a game on a virtual display behind MidFrame (steps 1 and 2 of 5 passed, a test over USB)
+## Game window: a game on a virtual display behind MidFrame (steps 1 and 2 of 5 passed, 3 and 4 partly, a test over USB)
 - Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
@@ -130,9 +130,12 @@ The plan was:
   5 messages in 60 seconds.
 - Step 2, passed: the game draws straight into MidFrame, which showed 59.2 generated frames per second for 60 seconds, with
   touches, volume presses and messages. Goal 57. Added delay 39.9 ms, goal under 50. The test game is light.
-- Step 3: pass the touches of the screen on to the game, also two fingers.
-- Step 4: a heavy game. In the first test the player made only 39 to 53 generated frames per second next to a 3D game
-  that drew as fast as it could. The virtual display now runs at 60 Hz, which should limit such a game.
+- Step 3, half done: one and two fingers sent by command reach the game, all of them, 0.4 ms later than without MidFrame.
+  Real fingers are still to be tested.
+- Step 4, only just: a heavy 3D game with lower graphics got 59.05 generated frames per second in 60 seconds and 58.12 over
+  10 minutes. At 44 °C it fell to 54, and with hard camera turns to 52. No GPU hang.
+- Open: the delay with the heavy game, 53 ms more than the game alone, mostly pictures that wait in the game's own queue.
+- Open: 1 start of 29 left the screen at 60 Hz, reason not known.
 - Step 5: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. A separate
   build, only for a fixed list of offline games.
 

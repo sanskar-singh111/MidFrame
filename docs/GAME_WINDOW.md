@@ -11,8 +11,8 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | First question: 120 Hz on the screen and 60 fps in the game? | **Yes** |
 | 1. The volume button or a message drops the screen to 60 Hz | **Solved**, 0 s below 120 Hz in 60 seconds |
 | 2. The game draws straight into MidFrame, with generated frames | **59.2 generated frames per second**, 39.9 ms of added delay |
-| 3. Pass real touches on to the game, also two fingers | not started |
-| 4. A heavy game | not started |
+| 3. Pass touches on to the game, also two fingers | **Works with touches sent by command**, 0.4 ms later than without MidFrame. Real fingers not tested yet |
+| 4. A heavy game | **Only just, and not when the phone is hot**: 59.05 generated frames per second in 60 seconds, 58.12 over 10 minutes, 54 at 44 °C |
 | 5. Without a computer | not started |
 
 ## First question: 120 Hz and 60 fps at the same time
@@ -104,6 +104,72 @@ What did not work at first:
   58.8 generated frames per second in 12 seconds. With 20 ms it was 59.3. The longer time is used, a full minute with the shorter
   one was not tried.
 
+## Step 3: passing the touches on
+
+An app may not touch another display, the helper may. So the app hands every finger event of the phone's screen to the helper, which
+puts it into the game's display. A separate build of the test game logs every event it gets. One finger and two fingers in turns,
+sent by command to the phone's own screen, 60 seconds:
+
+| | Game alone in front | Behind MidFrame |
+|---|---|---|
+| Fingers down and up, sent and seen by the game | 344, 344 | 350, 350 |
+| Of these a second finger | 114 | 116 |
+| Order and place | the same | the same |
+| From the touch until the game has it, median | 5.7 ms | 6.1 ms |
+| 95th percentile, longest | 8.5, 20.0 ms | 10.8, 24.7 ms |
+
+- It takes no frames away: on the same route through the shooter demo 54.37 generated frames per second with
+  swipes on the phone's screen, 54.07 with swipes straight into the game. Both on a hot phone, see step 4.
+- **Real fingers were not tested yet.**
+
+## Step 4: a heavy game
+
+The Third Person Shooter Demo of the Godot engine, a version with touch controls. It walks its own route through the level, so
+that every run shows the same, while swipes turn the camera once a second. Offline, 60 seconds each, in this order:
+
+| | Normal graphics, 1600x720 | Lower graphics, 1600x720 | Normal graphics, 1280x576 |
+|---|---|---|---|
+| **Generated frames on the screen**, goal 57 | 56.70 per second | **59.05** | **58.90** |
+| Slowest second, seconds under 57 | 38, 16 | 55, 1 | 47, 1 |
+| Different game frames on the screen, at least | 56.02 | 59.67 | 59.55 |
+| GPU time of the game per frame, by its own log | 7.5 ms | 5.0 ms | 6.8 ms |
+| GPU time of the engine per frame | 4.4 ms | 4.3 ms | 3.4 ms |
+| From the game to the screen | 82.9 ms | 90.5 ms | 89.9 ms |
+| **Added delay** against the demo alone, normal graphics | 45.9 ms | 53.5 ms | 53.0 ms |
+| Added delay against the light town game at 120 Hz | 67.9 ms | 75.5 ms | 74.9 ms |
+| Phone's screen | 120 Hz all the time | 120 Hz all the time | 120 Hz all the time |
+
+GPU times and delays are medians. Lower graphics: 0.5 instead of 0.6 of the resolution for the 3D part, no glow, and
+lamps up to 12 m away instead of 22.
+
+**Ten minutes with lower graphics**, the best setting:
+
+| Minute | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Generated frames per second | 58.80 | 59.12 | 59.05 | 57.95 | 57.77 | 58.45 | 57.37 | 58.18 | 56.92 | 57.65 |
+| GPU time of the engine, ms | 4.3 | 4.6 | 4.5 | 5.0 | 5.1 | 5.0 | 5.1 | 5.0 | 5.1 | 5.1 |
+| Hottest on the skin sensor, °C | 42.1 | 42.6 | 42.8 | 43.1 | 43.0 | 43.1 | 43.2 | 43.3 | 43.4 | 43.6 |
+
+- 58.12 on average, the slowest second 45, 102 of 600 seconds under 57. No GPU hang, no crash, no GPU error in the phone's log, 120 Hz all the time.
+- **Heat is what stops it.** Later, with the skin sensor at 44 °C, the same setting made only 54.07. After cooling
+  to 41 °C it made 58.18 again. Over all runs with this setting it held 57 up to about 43 °C. The phone's own limits on
+  that sensor are 41, 44 and 46 °C.
+- **It depends on what is on the screen.** With one and two fingers in turns that turn the camera hard twice a second and
+  walk with the stick, instead of the route: 52.02 with lower graphics. A view of the whole hall costs far more than a wall.
+- **The delay is too long.** The goal of step 2 was under 50 ms. About two finished pictures wait in the demo's own queue
+  before MidFrame gets them, median 36 ms, because the demo draws a little more than the 60 per second that its display shows.
+- **How it looks.** The demo is blocky already at normal graphics, its 3D part is 960x432 on a screen of 2400x1080. Both changes make it a little
+  coarser, and the glow is missing with lower graphics. The clearest fault is the HUD: when the shoot button lights up, the generated
+  frame tears it. Judged from single screenshots, not from a film.
+- **One start of 29 went wrong.** The screen fell to 60 Hz half a second after the start and stayed there, except for a
+  moment after each touch: 42.00 generated frames per second. The phone's log shows no reason. Two more starts of the same kind were fine.
+- The phone was charging over USB all the time, which adds heat.
+- **Dead Trigger 2** has 216 MB of data on the phone now, but offline it still stops at "Game data download has failed". Not measured.
+
+How the delay is measured without a frame number: the system keeps the time when each picture was handed over and shown on the
+virtual display, and that is matched with the arrivals in MidFrame. With the test game, which has numbers, this found the
+right picture for 3537 of 3540 arrivals. In the demo 77 of 3445 pictures could not be matched at normal graphics, and 4 with each of the changes.
+
 ## Real games, offline
 
 These runs are from the first question, with the player in front and scrcpy's display. Same setup, Wi-Fi and mobile data off. "Pictures" is what the system counted for the game, not checked for
@@ -121,8 +187,8 @@ being different. SuperTuxKart was not on the phone.
   the same message comes back at once. Its 3D part was not reached.
 - **The Third Person Shooter Demo** draws its 3D scene, and the swipes turn the camera.
 - **A heavy game takes the GPU away from the player.** With the demo the player made only 39 to 53 generated frames per
-  second instead of 59. The demo has no limit of 60 fps, so it takes what it can get. The virtual display of step 2 runs
-  at 60 Hz, which should limit it. That was not tried yet.
+  second instead of 59. The demo has no limit of 60 fps, so it takes what it can get. Step 4 is the same demo
+  on a virtual display of 60 Hz.
 
 ## Try it
 
@@ -142,6 +208,23 @@ cd android && ./gradlew :app:assembleGamewindow && cd ..
 adb install -r android/app/build/outputs/apk/gamewindow/app-gamewindow.apk
 python3 android/testgame/window.py alone
 python3 android/testgame/window.py on --events
+```
+
+Step 3 needs the build of the test game that logs every finger. It installs next to the normal one:
+
+```
+cd android && ./gradlew :testgame:assembleFingers && cd ..
+adb install -r android/testgame/build/outputs/apk/fingers/testgame-fingers.apk
+python3 android/testgame/touch.py alone
+python3 android/testgame/touch.py on
+python3 android/testgame/touch.py hand            with real fingers
+```
+
+Step 4 needs the shooter demo with touch controls, which is not part of this repository:
+
+```
+python3 android/testgame/window.py alone --game tps
+python3 android/testgame/window.py on --game tps [--low | --size 1280x576] [--seconds 600]
 ```
 
 Turn off Wi-Fi and mobile data first, and leave the phone alone.

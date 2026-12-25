@@ -45,8 +45,8 @@ def build():
 
 
 class Helper:
-    def __init__(self, flags, log, bridge=""):
-        self.process = subprocess.Popen([ADB, "shell", f"CLASSPATH={JAR} app_process / Behind {WIDTH} {HEIGHT} 320 {flags} {bridge}"],
+    def __init__(self, flags, log, bridge="", size=(WIDTH, HEIGHT)):
+        self.process = subprocess.Popen([ADB, "shell", f"CLASSPATH={JAR} app_process / Behind {size[0]} {size[1]} {320 * size[1] // HEIGHT} {flags} {bridge}"],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         self.id, self.ready = None, threading.Event()
         self.reader = threading.Thread(target=self.read, args=(log,), daemon=True)

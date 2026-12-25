@@ -8,7 +8,6 @@ import android.os.Process
 import android.view.Surface
 import java.io.File
 import java.io.PrintWriter
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
@@ -28,10 +27,10 @@ class GameWindow(
     private val vsync: Vsync,
     private val generate: Boolean,
     budgetMs: Int,
+    private val w: Int,
+    private val h: Int,
 ) : Thread("game window") {
     private companion object {
-        const val W = 1600
-        const val H = 720
         const val OPEN = -2L  // what the system says as long as it does not know the time
     }
 
@@ -45,7 +44,6 @@ class GameWindow(
     }
 
     private val budgetNs = budgetMs * 1_000_000L
-    private val arrivals = ConcurrentLinkedQueue<Long>()
     private val arrived = Semaphore(0)
     @Volatile private var stopped = false
 
@@ -72,11 +70,10 @@ class GameWindow(
         val gl = Native.create(context.assets)
         var input: SurfaceTexture? = null
         try {
-            check(Native.setWindow(gl, window) && Native.setup(gl, W, H, 2, false, false) && LiveNative.setupLive(gl, false)) { Native.error(gl) }
+            check(Native.setWindow(gl, window) && Native.setup(gl, w, h, 2, false, false) && LiveNative.setupLive(gl, false)) { Native.error(gl) }
             input = SurfaceTexture(Native.videoTexture(gl))
-            input.setDefaultBufferSize(W, H)
+            input.setDefaultBufferSize(w, h)
             input.setOnFrameAvailableListener({
-                arrivals.add(System.nanoTime())
                 arrived.release()
             }, Handler(callbacks.looper))
             Bridge.surface = Surface(input)
@@ -106,7 +103,7 @@ class GameWindow(
             if (arrived.tryAcquire(4, TimeUnit.MILLISECONDS)) {
                 input.updateTexImage()
                 input.getTransformMatrix(matrix)
-                val row = Row(arrivals.remove())
+                val row = Row(input.timestamp)  // not when we were told: a newer picture can have replaced that one
                 Native.copyVideo(gl, slot, matrix)
                 val soonest = ceil(indexAt(row.arrivedNs + budgetNs)).toLong()
                 var index = maxOf(lastIndex + 1, soonest)
