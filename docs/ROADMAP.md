@@ -125,8 +125,9 @@ The plan was:
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
   MidFrame. Numbers are in GAME_WINDOW.md.
-- Open: a press of the volume button while the game is played drops the screen to 60 Hz, and it
-  stayed there until the end of the run. Probably a message does it too.
+- Step 1, solved: a press of the volume button or a message dropped the screen to 60 Hz, because a touch had given
+  the focus to the game's display. A display that may not take the focus stayed at 120 Hz through 5 presses and
+  5 messages in 60 seconds.
 - Open: with a heavy game the player made only 39 to 53 generated frames per second. The GPU has to be shared.
 - Not measured: the added delay.
 

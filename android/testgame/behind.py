@@ -6,7 +6,7 @@
     python3 android/testgame/behind.py swipe --only screen   the swipes on the phone's screen only, or --only game
 
 Turn off Wi-Fi and mobile data and leave the phone alone: a message or the volume button in the middle of a
-run can drop the screen to 60 Hz, see docs/GAME_WINDOW.md.
+run drops the screen to 60 Hz with scrcpy's display. focus.py has the fix, see docs/GAME_WINDOW.md.
 
 scrcpy makes the virtual display and records it. The test game draws its frame number as blocks, so
 every different picture that arrived there can be counted. Needs scrcpy, ffmpeg, the app and the
@@ -200,12 +200,13 @@ def report(name, swiped):
     return ok
 
 
-ap = argparse.ArgumentParser()
-ap.add_argument("what", choices=["quiet", "swipe"])
-ap.add_argument("--only", choices=["screen", "game"], help="swipes in one of the two places only")
-ap.add_argument("--seconds", type=int, default=60, help="shorter, to try something out")
-ap.add_argument("--report", action="store_true", help="work out the last run again")
-args = ap.parse_args()
-label = args.what + (f"_{args.only}" if args.only else "") + ("" if args.seconds == 60 else "_short")
-places = (args.only,) if args.only else ("screen", "game")
-sys.exit(not (report(label, args.what == "swipe") if args.report else run(label, args.seconds, places if args.what == "swipe" else ())))
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=["quiet", "swipe"])
+    ap.add_argument("--only", choices=["screen", "game"], help="swipes in one of the two places only")
+    ap.add_argument("--seconds", type=int, default=60, help="shorter, to try something out")
+    ap.add_argument("--report", action="store_true", help="work out the last run again")
+    args = ap.parse_args()
+    label = args.what + (f"_{args.only}" if args.only else "") + ("" if args.seconds == 60 else "_short")
+    places = (args.only,) if args.only else ("screen", "game")
+    sys.exit(not (report(label, args.what == "swipe") if args.report else run(label, args.seconds, places if args.what == "swipe" else ())))
