@@ -11,13 +11,14 @@ import android.view.WindowManager
 
 /**
  * Shows a game that runs on a virtual display behind this activity, with generated frames in between.
- * Draws straight into its own window, like [PlayerActivity]. For test scripts: "generate", "w" and "h"
+ * Draws straight into its own window, like [PlayerActivity]. For test scripts: "generate", "guard", "w" and "h"
  * of the game and the engine, and "budget", the time in ms from a picture's arrival until its generated
  * frame is planned for the screen.
  */
 class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
     private var vsync: Vsync? = null
     private var game: GameWindow? = null
+    private var guard: RefreshGuard? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -50,11 +51,14 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
             holder.surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         }
         val v = Vsync().also { vsync = it }
-        game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 20),
-            intent.getIntExtra("w", 1600), intent.getIntExtra("h", 720)).apply { start() }
+        guard = RefreshGuard(this, holder.surface, intent.getBooleanExtra("guard", true))
+        game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 13),
+            intent.getIntExtra("w", 1600), intent.getIntExtra("h", 720), intent.getIntExtra("recover", 30)).apply { start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        guard?.close()
+        guard = null
         game?.finish()
         game = null
         vsync?.close()

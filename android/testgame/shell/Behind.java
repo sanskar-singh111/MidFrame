@@ -25,6 +25,7 @@ import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
+import android.view.SurfaceControl;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -38,13 +39,13 @@ import java.nio.ByteBuffer;
  * A test tool, not part of any app. behind.py runs it on the phone with the rights of the USB shell.
  * It makes a virtual display, counts the pictures that arrive there, and touches the game on it.
  *
- *   Behind <width> <height> <dpi> <keepfocus|plain> [bridge] [Hz]
+ *   Behind <width> <height> <dpi> <keepfocus|plain> [bridge] [Hz, 0 for the screen's] [Hz of the game]
  *
  * With the name of the app's bridge the game draws straight into the app, and the app counts the pictures.
- * With a rate the virtual display runs at that rate and not at the screen's.
+ * With a rate the virtual display runs at that rate and not at the screen's. With a rate for the game, see [area].
  *
  * Commands on standard input, one per line: swipes <every ms> <refocus 0|1> [path ...], stop, volume, notify,
- * front <screen width> <height>: the swipes go to the phone's own screen from now on,
+ * front <screen width> <height>: swipes and taps go to the phone's own screen from now on, tap <x> <y>,
  * fingers <width> <height> <seconds> [direct], quit.
  * A path is x,y,x,y,hold: from and to as shares of the picture, and how long the finger rests at the end, ms.
  * Several paths take turns.
@@ -85,6 +86,30 @@ public class Behind {
             @Override public Context getApplicationContext() { return this; }
             @Override public int getDeviceId() { return 0; }
         };
+    }
+
+    /**
+     * A place for the game on its display, held at exactly [hz]. The system allows a game fewer finished pictures in its queue at 60 Hz than
+     * at 120, and it goes by the phone's screen unless the game's layers say something else. That makes the queue shorter, also
+     * for games without a frame limiter. Only this display is touched, and the place goes away with this program.
+     */
+    static Object organizer;
+    static void area(int display, float hz) throws Exception {
+        Class<?> type = Class.forName("android.window.DisplayAreaOrganizer");
+        organizer = type.getConstructor(java.util.concurrent.Executor.class).newInstance((java.util.concurrent.Executor) Runnable::run);
+        // Right under the display's root: below the normal place for apps the game would take the focus again, and the screen would drop to 60 Hz.
+        Object made = type.getMethod("createTaskDisplayArea", int.class, int.class, String.class).invoke(organizer, display, type.getField("FEATURE_ROOT").getInt(null), "midframe");
+        Object info = made.getClass().getMethod("getDisplayAreaInfo").invoke(made);
+        SurfaceControl leash = (SurfaceControl) made.getClass().getMethod("getLeash").invoke(made);
+        Field exact = Surface.class.getDeclaredField("FRAME_RATE_COMPATIBILITY_EXACT"), children = SurfaceControl.class.getDeclaredField("FRAME_RATE_SELECTION_STRATEGY_OVERRIDE_CHILDREN");
+        exact.setAccessible(true);
+        children.setAccessible(true);
+        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
+            t.setFrameRate(leash, hz, exact.getInt(null), Surface.CHANGE_FRAME_RATE_ALWAYS);
+            SurfaceControl.Transaction.class.getMethod("setFrameRateSelectionStrategy", SurfaceControl.class, int.class).invoke(t, leash, children.getInt(null));
+            t.apply();
+        }
+        log("area", info.getClass().getField("featureId").getInt(info), hz);
     }
 
     static int flag(String name) throws Exception {
@@ -145,8 +170,13 @@ public class Behind {
         Fingers(int w, int h) { this.w = w; this.h = h; }
 
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
-            if (code != IBinder.FIRST_CALL_TRANSACTION) return false;
             try {
+                if (code == IBinder.FIRST_CALL_TRANSACTION + 1) {  // MidFrame wants to be the app in front again
+                    focusTopTask.invoke(taskManager, 0);
+                    log("refocus");
+                    return true;
+                }
+                if (code != IBinder.FIRST_CALL_TRANSACTION) return false;
                 long down = data.readLong(), at = data.readLong();
                 int action = data.readInt(), n = data.readInt();
                 MotionEvent.PointerProperties[] who = new MotionEvent.PointerProperties[n];
@@ -305,9 +335,17 @@ public class Behind {
         Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
         make.setAccessible(true);
         VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder("midframe-test", w, h, Integer.parseInt(args[2])).setSurface(surface).setFlags(flags);
-        if (args.length > 5) config.setRequestedRefreshRate(Float.parseFloat(args[5]));
+        if (args.length > 5 && !args[5].equals("0")) config.setRequestedRefreshRate(Float.parseFloat(args[5]));
         VirtualDisplay display = make.newInstance(context).createVirtualDisplay(config.build());
         id = display.getDisplay().getDisplayId();
+        if (args.length > 6) {
+            Thread.sleep(300);  // until the window system knows the display
+            try {
+                area(id, Float.parseFloat(args[6]));
+            } catch (Exception e) {
+                log("error", "area", e, e.getCause());
+            }
+        }
         log("display", id, "0x" + Integer.toHexString(flags), Math.round(display.getDisplay().getRefreshRate()));
 
         Constructor<?> notes = null;
@@ -353,6 +391,17 @@ public class Behind {
                         every = Integer.parseInt(v[1]);
                         break;
                     case "stop": every = 0; break;
+                    case "play": log("play"); break;  // from now on real fingers
+                    case "tap": {
+                        int[] f = front;
+                        float x = Float.parseFloat(v[1]) * (f != null ? f[0] : w), y = Float.parseFloat(v[2]) * (f != null ? f[1] : h);
+                        long down = SystemClock.uptimeMillis();
+                        touch(MotionEvent.ACTION_DOWN, down, x, y);
+                        Thread.sleep(80);
+                        touch(MotionEvent.ACTION_UP, down, x, y);
+                        log("tap");
+                        break;
+                    }
                     case "front": front = new int[]{Integer.parseInt(v[1]), Integer.parseInt(v[2])}; break;
                     case "fingers":  // fingers <width> <height> <seconds> [direct]: in turns one finger and two, on the phone's own screen or straight on the game's
                         long until = SystemClock.uptimeMillis() + 1000 * Long.parseLong(v[3]);

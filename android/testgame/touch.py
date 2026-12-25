@@ -38,9 +38,9 @@ def run(name, args):
     alone = args.what == "alone"
     if not alone:
         shell(f"am start -W --display 0 -n {WINDOW}/com.midframe.app.GameWindowActivity")
-    helper = Helper("keepfocus", OUT / f"{name}.csv", "" if alone else f"{WINDOW}.bridge 60")
+    helper = Helper("keepfocus", OUT / f"{name}.csv", "" if alone else f"{WINDOW}.bridge 0 60")
     try:
-        shell(f"am start -W --display {0 if alone else helper.id} -n {activity} {'--ez fingers true' if args.game == 'test' else ''}")
+        shell(f"am start -W --display {0 if alone else helper.id} {helper.area} -n {activity} {'--ez fingers true' if args.game == 'test' else ''}")
         time.sleep(settle)
         if args.what == "hand":
             print(f"PLAY NOW, {args.seconds} seconds", flush=True)

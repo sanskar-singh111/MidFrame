@@ -49,7 +49,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".gamewindow"
             signingConfig = signingConfigs.getByName("debug")
-            externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
+            externalNativeBuild { cmake { arguments += listOf("-DMIDFRAME_LIVETEST=ON", "-DMIDFRAME_GAMEWINDOW=ON") } }
         }
     }
     externalNativeBuild {
