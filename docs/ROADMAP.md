@@ -137,11 +137,12 @@ The plan was:
   GPU time per frame on this phone.
 - **For light and medium games only**, decided after step 4.
 - A game from the Play Store, passed: SuperTuxKart offline, 58.32 generated frames per second, 17.4 ms more delay than the game alone.
+  Two minutes by hand: 58.57 and 20.0 ms.
 - The delay, solved: pictures waited in the game's own queue. The helper now holds the game at exactly 60 Hz, so Android keeps
   that queue short, also without a frame limiter in the game. Goal: under 25 ms more than the game alone.
 - Stuck at 60 Hz, solved: MidFrame notices it and takes the focus back, 0.24 s after a forced drop. 0 of 100 starts were bad. Why it
   happens is still not known.
-- Open: the shooter demo with the shorter queue, long runs with the new version, the HUD in generated frames.
+- Open: a press of the real volume button in a game, the shooter demo with the shorter queue, long runs with the new version, the HUD in generated frames.
 - Step 5: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. A separate
   build, only for a fixed list of offline games.
 
