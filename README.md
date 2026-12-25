@@ -7,15 +7,17 @@ works out how everything moved, and builds the frame that belongs in between.
 Written from scratch in OpenGL ES 3.1 compute shaders and C++17. No vendor
 extensions, no pretrained model, no code or shaders from other tools.
 
-[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4?raw=true)
+[![A phone filmed in slow motion: the MidFrame button is pressed, and the counter goes from 60 to 120 frames per second](docs/midframe_phone_preview.webp)](docs/midframe_phone_60_vs_120.mp4?raw=true)
 
-Half speed, 60 fps recording on the left, 120 fps with MidFrame on the right.
-**[Download the whole clip](docs/tps_demo_60_vs_120.mp4?raw=true)** (24 seconds, 7 MB, no sound). Best on a screen
-with 60 Hz or more. The frames in between were built from the recording afterwards, not live on the phone.
+**A real phone, filmed at 240 fps and played 4 times slower.** The game draws 60 frames per second. After the
+button is pressed, MidFrame builds the frames in between, live on the phone. The counter shows the pictures
+of the last second, so in the film it needs a few seconds to reach 120.
+**[Download the whole clip](docs/midframe_phone_60_vs_120.mp4?raw=true)** (28 seconds, 8 MB, no sound). Best on a
+screen with 60 Hz or more.
 
-Clip: [Third Person Shooter Demo](https://github.com/godotengine/tps-demo), assets by Juan Linietsky and
-Fernando Miguel Calabró, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), **not MIT**.
-What we changed is listed under [Credits](#credits).
+How it was made: an iQOO Neo 7 running the [test game](#inside-a-game), filmed with a second phone. Afterwards the
+film was straightened, cropped to the screen, slowed down and labelled. The preview above skips a part of the
+clip after the button is pressed, the whole clip has no cut there.
 
 ![Comparison](docs/compare.png)
 
@@ -23,11 +25,11 @@ What we changed is listed under [Credits](#credits).
 
 | | Measured |
 |---|---|
+| **[Built into a 60 fps game](#inside-a-game)** | **59.5 generated frames per second on the screen** in 60 seconds, 59.6 over 10 minutes on battery and over 2 hours. Adds 16.8 ms of delay |
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
 | Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
 | Speed at full GPU speed, Mali-G610 MC6 | 2.9 to 3.4 ms per frame at 1280x720, the goal is under 4 ms. 4.0 ms at 1600x720 (one run) |
 | Video playback, 60 to 120 fps | 58 to 59 of 60 generated frames shown per second |
-| Built into a 60 fps game | 59.5 generated frames per second on the screen, also after 10 minutes on battery. Adds 16.8 ms of delay |
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
 
 The phone often ran its GPU slower than full speed, see [Speed on a phone](#speed-on-a-phone).
@@ -50,6 +52,16 @@ general method that knows nothing about game HUDs, so part of the gap comes from
 MidFrame's HUD handling. On real gameplay that lead is gone, see the next section.
 
 ## Real gameplay
+
+[![Slow motion, 60 fps recording on the left, 120 fps with MidFrame on the right](docs/tps_demo_preview.webp)](docs/tps_demo_60_vs_120.mp4?raw=true)
+
+Half speed, 60 fps recording on the left, 120 fps with MidFrame on the right.
+**[Download the whole clip](docs/tps_demo_60_vs_120.mp4?raw=true)** (24 seconds, 7 MB, no sound). Best on a screen
+with 60 Hz or more. The frames in between were built from the recording afterwards, not live on the phone.
+
+Clip: [Third Person Shooter Demo](https://github.com/godotengine/tps-demo), assets by Juan Linietsky and
+Fernando Miguel Calabró, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), **not MIT**.
+What we changed is listed under [Credits](#credits).
 
 Games recorded on the phone with its own recorder, 1600x720 at 60 fps. Every second frame was
 hidden and rebuilt, so this is 30 to 60 fps, which is harder than the normal 60 to 120. Average
@@ -84,7 +96,7 @@ OpenCV DIS flow was run on every fifth pair only. On the same pairs:
   away the lead is gone: -0.4 dB on BGMI, -0.1 on the Third Person Shooter Demo, +0.1 on Dead Trigger 2.
 - The scene cut check fired 7 times on BGMI, all of them real cuts, when the scope closes.
 - Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
-  clip at the top, the thin rings of the touch controls break up in some generated frames.
+  clip above, the thin rings of the touch controls break up in some generated frames.
 - The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
 - One recording per game. The full recordings are not in this repo, and the art of Dead Trigger 2
   and BGMI belongs to their studios.
@@ -212,7 +224,7 @@ generated frame with the HUD in the picture (top) and drawn afterwards (bottom),
 
 This only works when MidFrame is built into the game: only the game has its picture without the HUD.
 
-An earlier version froze for 7.6 seconds in a 10 minute run, and the cause is not known. It did not happen
+The earlier flat test scene froze for 7.6 seconds in a 10 minute run, and the cause is not known. It did not happen
 again in a 2 hour run, but that does not prove that it is fixed. The town is a light scene. A heavy game
 leaves the GPU less time. All numbers and what did not work:
 [docs/IN_GAME.md](docs/IN_GAME.md).
@@ -267,7 +279,7 @@ python3 bench/evaluate.py --check          # pass/fail tests
 python3 bench/evaluate.py                  # full table
 python3 bench/evaluate.py recording.mp4    # your own clip
 python3 bench/demo.py demo.mp4             # side-by-side video
-python3 bench/compare.py compare.png       # the picture at the top
+python3 bench/compare.py compare.png       # docs/compare.png
 python3 bench/gameplay.py recording.mp4    # score a 60 fps game recording, 30 to 60 fps
 python3 bench/middle.py recording.mp4 pairs.csv    # where the hidden frames sit, needs gameplay.py --csv pairs.csv
 python3 bench/clip.py recording.mp4 out.mp4 --start 5    # slow motion, 60 against 120 fps
@@ -284,8 +296,8 @@ cd android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The app asks for no permissions. It has no accessibility service, no screen capture and no
-foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
+The app and the town game ask for no permissions. They have no accessibility service, no screen capture
+and no foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
 The app uses the shaders in `engine/shaders` directly.
 Reports are also saved to `Android/data/com.midframe.app/files/report.txt`, because
 some phones hide app logs. The test screens can be started from a computer:
@@ -299,7 +311,8 @@ The video has to be in `Android/data/com.midframe.app/files`, where the app may 
 
 Without a release key the build is signed with your own debug key, which is fine for your own
 phone. Such a build cannot update the APK from the Releases page, uninstall that one first.
-`android/release.sh <key file>` makes the signed one. It asks for the password and saves it nowhere.
+`android/release.sh <key file>` makes the signed ones, the app and the town game. It asks for the password
+and saves it nowhere.
 
 ## Fair play
 
@@ -327,4 +340,4 @@ What we changed:
 
 ## License
 
-MIT, see [LICENSE](LICENSE), for everything except the clip and its preview, see [Credits](#credits).
+MIT, see [LICENSE](LICENSE), for everything except the shooter demo clip and its preview, see [Credits](#credits).

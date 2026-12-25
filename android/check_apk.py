@@ -62,8 +62,9 @@ for what, there in found.items():
     bad += not ok
     print("ok  " if ok else "FAIL", what, "is there" if there else "is not there")
 if not args.livetest:
-    bad += bool(permissions)
-    print("ok  " if not permissions else "FAIL", "the app asks for no permission at all")
+    asks = bool(permissions) or "E: uses-permission" in manifest
+    bad += asks
+    print("ok  " if not asks else "FAIL", "the app asks for no permission at all")
 if args.signed:
     signer = run(tool("apksigner"), "verify", "--print-certs", args.apk)
     ok = "Android Debug" not in signer

@@ -73,7 +73,7 @@ route, three times enlarged. Top: HUD in the picture. Bottom: HUD drawn afterwar
 
 - **Added delay: 16.8 ms**, two refreshes. One refresh, 8.3 ms, is the least it can be, because a real
   frame has to wait while the generated one is shown. This is the difference between display times and
-  does not contain the delay of the touch screen. Nothing was filmed.
+  does not contain the delay of the touch screen. The delay was not checked on film.
 - This run had one gap of 42 ms between two pictures. A second run with MidFrame on had none, with
   59.5 generated frames per second again.
 - The GPU was most likely not at full speed. The benchmark took 4.0 ms at this size, see the README.
@@ -126,6 +126,16 @@ brightness, nobody touched the phone (`in_game_town_2h.csv`, one row per second)
   reported a raised thermal status.
 - The cable was in and the battery charged from 19% to 78%, so this says nothing about battery use.
 
+## Real fingers
+
+For the film at the top of the README, the MidFrame button was pressed with a real finger, on and off. The
+clip shows it being switched on. All other touches so far were sent over USB, and the numbers on this page
+come from the fixed route. **Play with real fingers is still not measured.**
+
+The film also checks the result from outside the phone. It was made at 240 fps with a second phone. With
+MidFrame off the picture changes 60 times per second, about every 4th filmed frame. With MidFrame on it
+changes 120 times per second, about every 2nd filmed frame.
+
 ## What did not work
 
 - **The HUD in the picture that MidFrame reads.** See above.
@@ -160,7 +170,7 @@ adb install -r testgame/build/outputs/apk/release/testgame-release.apk
 
 It installs two icons. "MidFrame in a game" is the town, with a button that switches MidFrame on and off.
 Touch it to play, 5 seconds after the last touch the route goes on. "MidFrame test game" is the flat 60 fps
-scene for the live test. So far all touches were sent over USB. The numbers above come from:
+scene for the live test. The numbers above come from:
 
 ```
 python3 android/testgame/measure.py gate            120 different frames per second
