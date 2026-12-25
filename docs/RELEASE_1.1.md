@@ -7,14 +7,14 @@ MidFrame inside a game. New in this release is a small 3D town in first person t
 **Install:** `midframe-town-1.1.apk`, for Android 10 or newer, 64-bit ARM, OpenGL ES 3.1. The extra frames need a 120 Hz screen. Open "MidFrame in a game". The second icon, "MidFrame test game", is a flat 60 fps test scene without MidFrame. If you built the test game yourself before, uninstall that build first. The SHA-256 is in the `.sha256` file next to it.
 
 ## Measured
-On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with the same code as this APK, signed with a test key. The game draws 1600x720.
+On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16). The game draws 1600x720. The column "MidFrame on" was measured with exactly this APK. The other numbers come from earlier builds of the same game code.
 
 | 60 seconds each | MidFrame on | Off |
 |---|---|---|
-| Generated frames on the screen, goal 57 | **59.5 per second** | 0 |
+| Generated frames on the screen, goal 57 | **59.5 per second**, slowest second 58 | 0 |
 | Game frames on the screen | 59.5 per second | 59.6 per second |
-| GPU time of MidFrame per generated frame, median | 10.4 ms | none |
-| Start of a game frame to the screen, median | 40.6 ms | 23.9 ms |
+| GPU time of MidFrame per generated frame, median | 10.5 ms | none |
+| Start of a game frame to the screen, median | 40.7 ms | 23.9 ms |
 
 - 10 minutes on battery: 59.6 generated frames per second, slowest second 57, no stall. The battery stayed at 29 C.
 - 2 hours over USB: 59.6 generated frames per second, no stall over 500 ms, 35.1 C at most while charging. 6 of the 7200 seconds showed fewer than 57, the slowest 55.
