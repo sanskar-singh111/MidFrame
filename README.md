@@ -94,7 +94,13 @@ OpenCV DIS flow was run on every fifth pair only. On the same pairs:
   is often not there. `bench/middle.py` estimates its place with DIS flow. Within 0.05 of the middle
   MidFrame leads blending by 2.7 dB on BGMI and by 5.4 dB on each of the other two. More than 0.20
   away the lead is gone: -0.4 dB on BGMI, -0.1 on the Third Person Shooter Demo, +0.1 on Dead Trigger 2.
-- The scene cut check fired 7 times on BGMI, all of them real cuts, when the scope closes.
+- The scene cut check fired 8 times on BGMI, all of them real cuts, when the scope closes. Up to
+  v1.1 it missed one of them.
+- It also missed cuts between two similar places: the same wall, sky or sand in both pictures matches
+  by chance. It now accepts fewer lost blocks if the brightness of the picture changes as well, or if
+  the pair before was calm. In screen recordings of SuperTuxKart, where a bird puts the kart back on
+  the road and the camera jumps, that finds 42 of 55 jumps instead of 14. On two tracks that were not
+  used to set the limits it is 8 of 15 instead of 3. A missed jump shows one torn frame for 8 ms.
 - Known weak spot: in the fastest turns, HUD parts over a moving background can tear. In the
   clip above, the thin rings of the touch controls break up in some generated frames.
 - The 12 seconds in that clip score 29.5 dB, so they are easier than the whole recording.
@@ -249,7 +255,8 @@ mode was not built. All numbers, and how to check another phone: [docs/LIVE_MODE
    copy and refine on each larger one. The finest level tries 8 vectors per block.
 4. **Vector median** (`median.comp`): drops lone wrong vectors. It also counts blocks
    that point somewhere else than their neighbours: if they are over 29.5%, it is a
-   scene cut and a real frame is shown instead of a guess.
+   scene cut and a real frame is shown instead of a guess. 15 to 20% are enough if the
+   brightness of the whole picture changes too, or if the pair before was calm.
 5. **Warp** (`warp.comp`): each group of 2x2 pixels picks the best nearby vector, then
    every pixel mixes both frames, trusting a side less if it is covered, off screen
    or under the HUD.

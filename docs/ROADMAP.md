@@ -43,14 +43,23 @@ the next phase on a failed gate.
   again about level with DIS flow. The scene cut check fired on 6 of 960 pairs, all in very
   fast turns and all wrong.
 - Third game (42 s of a BGMI recording, 30 to 60 fps, scored on a computer): 27.1 dB, blend 25.7,
-  DIS flow about level. All 7 scene cuts it found are real.
+  DIS flow about level. All 7 scene cuts it found are real, an eighth was missed until the check got
+  the two extra signs below.
 - Answered: why blending wins on 26% of the BGMI pairs, against 10 to 13% in the other two games.
   Mostly uneven frame spacing. MidFrame builds the exact middle, and where the hidden frame is within
   0.05 of it, MidFrame leads by 2.7 dB. More than 0.20 away blending leads by 0.4 dB.
 - Open: playback dips when the video loops. In the 60 second test of v1.0 one second showed 38
   generated frames and the next 48, at the point where the 49 second recording starts over.
+- Missed scene cuts: found in SuperTuxKart behind MidFrame, where one jump of the camera gave a torn
+  frame. 25.1% of its blocks were lost, the limit is 29.5%. A lower limit alone would take fast turns
+  for cuts, they reach the same share. Two more signs lower it only where they apply: the brightness
+  of the whole picture changes, or the pair before had under 0.8% lost blocks. No new false cut on
+  the recordings of four games (Dead Trigger 2, the shooter demo and BGMI at 30 to 60 fps and at 60 to
+  120, SuperTuxKart), PSNR the same or better, no GPU time that could be measured. The margin is
+  thin: one normal BGMI pair has 19.0%, the limit after a calm pair is 20%.
 - Open: heat at full GPU speed, HUD parts that tear over a moving background and false scene
-  cuts in the fastest turns, more games, other phones.
+  cuts in the fastest turns, jumps between places that look alike (7 of 15 on two new SuperTuxKart
+  tracks are still missed), more games, other phones.
 
 ## Phase 3: live mode for offline games and emulators (no-go on the test phone)
 - Checked before building it: **no-go** on the iQOO Neo 7 with Android 16. The phone keeps
