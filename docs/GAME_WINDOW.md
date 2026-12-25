@@ -213,7 +213,10 @@ alone got the same touches. It runs on the phone's own screen then, which the ph
 - **Played by hand**, limit 60, two minutes, 38 to 40 °C on the skin sensor, 5195 finger events: **58.57 generated frames per second**, 59.44 game frames, 120 Hz
   all the time, **20.0 ms of added delay**. The slowest second had 49, and 16 of 120 seconds were under 57. 15 of those 16 fall into the 30 seconds in which MidFrame tried
   its short time per picture, see [The delay](#the-delay). In the other 90 seconds it made 59.45.
-- The real volume button was meant to be pressed in that race, but the phone's log has no press. So that is still open, only presses by command were tested.
+- **The real volume button**, in a second round by hand of 40 seconds: five presses, four down and one up. The screen stayed at 120 Hz, the focus stayed with MidFrame, and the
+  guard had nothing to do. 57.30 generated frames per second, 19.1 ms of added delay. All 8 seconds under 57 fall into the 10 seconds with the short time, which made 51.50.
+  The other 30 seconds made 59.23, also around the presses.
+- **So the short time does more harm than good in this game when it is played by hand.** With the longer time it is still under the 25 ms.
 - **The frame limit works only with the game's own vsync switched off.** With vsync on it ignores the limit. That was found
   only after the first runs, which are used below as "without a limiter".
 - **The HUD.** The phone's screen was recorded for 32 seconds, and all 3800 pictures were searched for damage in the HUD, the worst ones
