@@ -1,0 +1,52 @@
+package com.midframe.app
+
+import android.app.Activity
+import android.os.Build
+import android.os.Bundle
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.WindowInsets
+import android.view.WindowManager
+
+/**
+ * Shows a game that runs on a virtual display behind this activity, with generated frames in between.
+ * Draws straight into its own window, like [PlayerActivity]. For test scripts: "generate" and "budget",
+ * the time in ms from a picture's arrival until its generated frame is planned for the screen.
+ */
+class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
+    private var vsync: Vsync? = null
+    private var game: GameWindow? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        window.takeSurface(this)
+        window.decorView  // creates it, the next line needs it
+        if (Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars())
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {}
+    override fun surfaceRedrawNeeded(holder: SurfaceHolder) {}
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+        if (w < h || game != null) return  // still turning to landscape
+        if (Build.VERSION.SDK_INT >= 31) {
+            holder.surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS)
+        } else if (Build.VERSION.SDK_INT >= 30) {
+            holder.surface.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+        }
+        val v = Vsync().also { vsync = it }
+        game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 20)).apply { start() }
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        game?.finish()
+        game = null
+        vsync?.close()
+        vsync = null
+    }
+}

@@ -1,4 +1,4 @@
-"""Looks inside a built APK for anything that belongs to the live test.
+"""Looks inside a built APK for anything that belongs to the live test or the game window test.
 
     python3 android/check_apk.py app-release.apk               must have none of it
     python3 android/check_apk.py --livetest app-livetest.apk   must have all of it
@@ -53,12 +53,13 @@ found = {
     "code: screen capture": b"Landroid/media/projection/" in dex,
     "code: overlay window": b"MidFrame overlay" in dex,
     "code: live test classes": re.search(rb"Lcom/midframe/app/(Live|Overlay|Picture|AllowList|FrontApp)", dex) is not None,
+    "code: game window classes": re.search(rb"Lcom/midframe/app/(GameWindow|Bridge)", dex) is not None,
     "native: live test functions": re.search(rb"setupLive|readCode|takeCodes|LiveNative", native) is not None,
 }
 print(f"{Path(args.apk).name}: permissions {permissions or 'none'}, services {services or 'none'}, {len(files)} files")
 bad = 0
 for what, there in found.items():
-    ok = there == args.livetest
+    ok = there == (args.livetest and what != "code: game window classes")
     bad += not ok
     print("ok  " if ok else "FAIL", what, "is there" if there else "is not there")
 if not args.livetest:

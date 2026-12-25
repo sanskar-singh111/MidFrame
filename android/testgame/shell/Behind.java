@@ -9,10 +9,14 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.hardware.display.VirtualDisplayConfig;
 import android.media.Image;
 import android.media.ImageReader;
+import android.os.Binder;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Display;
@@ -33,7 +37,10 @@ import java.nio.ByteBuffer;
  * A test tool, not part of any app. behind.py runs it on the phone with the rights of the USB shell.
  * It makes a virtual display, counts the pictures that arrive there, and touches the game on it.
  *
- *   Behind <width> <height> <dpi> <keepfocus|plain>
+ *   Behind <width> <height> <dpi> <keepfocus|plain> [bridge] [Hz]
+ *
+ * With the name of the app's bridge the game draws straight into the app, and the app counts the pictures.
+ * With a rate the virtual display runs at that rate and not at the screen's.
  *
  * Commands on standard input, one per line: swipes <every ms> <refocus 0|1>, stop, volume, notify, quit.
  * It ends when the input ends, so nothing is left behind if the cable is pulled.
@@ -111,6 +118,36 @@ public class Behind {
         return n;
     }
 
+    /** A surface that counts what arrives. */
+    static ImageReader reader;
+    static Surface counter(int w, int h) {
+        HandlerThread pictures = new HandlerThread("pictures");
+        pictures.start();
+        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 4);
+        reader.setOnImageAvailableListener(r -> {
+            try (Image image = r.acquireNextImage()) {
+                if (image == null) return;
+                Image.Plane p = image.getPlanes()[0];
+                log("picture", number(p.getBuffer(), p.getRowStride(), w, h), sum(p.getBuffer(), p.getRowStride(), w, h));
+            }
+        }, new Handler(pictures.getLooper()));
+        return reader.getSurface();
+    }
+
+    /** Asks the app for its surface. The app only answers the shell. */
+    static Surface surfaceOf(String bridge, Context context) throws Exception {
+        Object activities = Class.forName("android.app.ActivityManager").getDeclaredMethod("getService").invoke(null);
+        Method get = activities.getClass().getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class);
+        IBinder token = new Binder();
+        Object provider = field(get.invoke(activities, bridge, 0, token, "midframe"), "provider");
+        Method call = provider.getClass().getMethod("call", AttributionSource.class, String.class, String.class, String.class, Bundle.class);
+        Bundle answer = (Bundle) call.invoke(provider, context.getAttributionSource(), bridge, "surface", null, null);
+        answer.setClassLoader(Surface.class.getClassLoader());
+        Surface surface = answer.getParcelable("surface", Surface.class);
+        if (surface == null) throw new IllegalStateException("the app has no surface yet");
+        return surface;
+    }
+
     static Object taskManager, input;
     static Method focusTopTask, focused, inject, setDisplay;
     static int id;
@@ -184,16 +221,7 @@ public class Behind {
         inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
         setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
 
-        HandlerThread pictures = new HandlerThread("pictures");
-        pictures.start();
-        ImageReader reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 4);
-        reader.setOnImageAvailableListener(r -> {
-            try (Image image = r.acquireNextImage()) {
-                if (image == null) return;
-                Image.Plane p = image.getPlanes()[0];
-                log("picture", number(p.getBuffer(), p.getRowStride(), w, h), sum(p.getBuffer(), p.getRowStride(), w, h));
-            }
-        }, new Handler(pictures.getLooper()));
+        Surface surface = args.length > 4 ? surfaceOf(args[4], context) : counter(w, h);
 
         // The same flags as scrcpy, and the one more.
         int flags = 0;
@@ -202,9 +230,11 @@ public class Behind {
         if (args[3].equals("keepfocus")) flags |= flag("STEAL_TOP_FOCUS_DISABLED");
         Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
         make.setAccessible(true);
-        VirtualDisplay display = make.newInstance(context).createVirtualDisplay("midframe-test", w, h, Integer.parseInt(args[2]), reader.getSurface(), flags);
+        VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder("midframe-test", w, h, Integer.parseInt(args[2])).setSurface(surface).setFlags(flags);
+        if (args.length > 5) config.setRequestedRefreshRate(Float.parseFloat(args[5]));
+        VirtualDisplay display = make.newInstance(context).createVirtualDisplay(config.build());
         id = display.getDisplay().getDisplayId();
-        log("display", id, "0x" + Integer.toHexString(flags));
+        log("display", id, "0x" + Integer.toHexString(flags), Math.round(display.getDisplay().getRefreshRate()));
 
         Constructor<?> notes = null;
         for (Constructor<?> c : NotificationManager.class.getDeclaredConstructors()) if (notes == null || c.getParameterCount() < notes.getParameterCount()) notes = c;

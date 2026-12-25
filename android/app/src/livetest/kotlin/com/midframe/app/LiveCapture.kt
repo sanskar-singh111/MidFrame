@@ -72,7 +72,7 @@ class LiveCapture(
         var surface: Surface? = null
         var display: VirtualDisplay? = null
         try {
-            check(Native.setup(gl, w, h, 2, false, false) && LiveNative.setupLive(gl)) { Native.error(gl) }
+            check(Native.setup(gl, w, h, 2, false, false) && LiveNative.setupLive(gl, true)) { Native.error(gl) }
             input = SurfaceTexture(Native.videoTexture(gl))
             input.setDefaultBufferSize(w, h)
             input.setOnFrameAvailableListener({

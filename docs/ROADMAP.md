@@ -120,7 +120,7 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
-## Game window: a game on a virtual display behind MidFrame (first test passed, not built)
+## Game window: a game on a virtual display behind MidFrame (steps 1 and 2 of 5 passed, a test over USB)
 - Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
@@ -128,8 +128,13 @@ The plan was:
 - Step 1, solved: a press of the volume button or a message dropped the screen to 60 Hz, because a touch had given
   the focus to the game's display. A display that may not take the focus stayed at 120 Hz through 5 presses and
   5 messages in 60 seconds.
-- Open: with a heavy game the player made only 39 to 53 generated frames per second. The GPU has to be shared.
-- Not measured: the added delay.
+- Step 2, passed: the game draws straight into MidFrame, which showed 59.2 generated frames per second for 60 seconds, with
+  touches, volume presses and messages. Goal 57. Added delay 39.9 ms, goal under 50. The test game is light.
+- Step 3: pass the touches of the screen on to the game, also two fingers.
+- Step 4: a heavy game. In the first test the player made only 39 to 53 generated frames per second next to a 3D game
+  that drew as fast as it could. The virtual display now runs at 60 Hz, which should limit such a game.
+- Step 5: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. A separate
+  build, only for a fixed list of offline games.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,

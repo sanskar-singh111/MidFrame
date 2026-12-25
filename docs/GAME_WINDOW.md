@@ -1,17 +1,23 @@
-# A game behind MidFrame: the first test
+# A game behind MidFrame
 
 Live mode failed because the iQOO Neo 7 keeps its screen at 60 Hz while a 60 fps game is in front, see
 [LIVE_MODE.md](LIVE_MODE.md). The phone does hold 120 Hz when the app in front shows 120 fps itself. So the
 idea is to turn it around: MidFrame is in front, and the game runs on a virtual display behind it.
 
-This page is only the test of that idea. **Nothing is built.** The app's player stood in for MidFrame and
-played an ordinary video at 120 fps. It did not show the game, and no frames were generated for the game.
+**This is a test over USB, not a feature.** A helper started from a computer makes the virtual display. Where it stands:
 
-**Result: the phone allows it.** The screen stayed at 120 Hz and the game kept its 60 fps, without touches and
-with them. At first a press of the volume button or a message dropped the screen to 60 Hz for good. That is
-solved: the game's display must not take the focus.
+| Step | Result |
+|---|---|
+| First question: 120 Hz on the screen and 60 fps in the game? | **Yes** |
+| 1. The volume button or a message drops the screen to 60 Hz | **Solved**, 0 s below 120 Hz in 60 seconds |
+| 2. The game draws straight into MidFrame, with generated frames | **59.2 generated frames per second**, 39.9 ms of added delay |
+| 3. Pass real touches on to the game, also two fingers | not started |
+| 4. A heavy game | not started |
+| 5. Without a computer | not started |
 
-## 60 seconds each
+## First question: 120 Hz and 60 fps at the same time
+
+The app's player stood in for MidFrame and played an ordinary video at 120 fps, 60 seconds each.
 
 iQOO Neo 7, Android 16. scrcpy 5.2 made a virtual display of 1600x720 and recorded it. The "MidFrame test
 game" drew 60 fps on it. The phone was offline in the last run, online in the other two.
@@ -31,7 +37,7 @@ game" drew 60 fps on it. The phone was offline in the last run, online in the ot
 - The swipes were sent over USB, about one per second. Two of the 64 were outside the measured 60 seconds.
 - The added delay was not measured.
 
-## What drops the screen to 60 Hz, and what stops it
+## Step 1: what drops the screen to 60 Hz, and what stops it
 
 **The cause.** The first touch in the game moves the phone's focus from the player to the game's display. That
 alone changes nothing. But at the next event of the system, a press of the volume button or a message, the phone
@@ -63,9 +69,44 @@ game all the time, 18 seconds each:
   pressed once: 119 Hz in every second before and after.
 - Two of the very first runs were spoiled by real messages and by a hand on the volume button. That is how this was found.
 
+## Step 2: the game draws straight into MidFrame
+
+A separate test app, the `gamewindow` build, gives the virtual display a surface of its own. The game draws into it,
+MidFrame builds the frame in between and shows both. Nothing is captured, recorded or encoded. The "MidFrame test
+game" at 1600x720, 60 seconds each, offline:
+
+| | Swipes, 5 volume presses, 5 messages | No touches |
+|---|---|---|
+| **Generated frames on the screen**, goal 57 | **59.17 per second**, slowest second 57 | 59.15, slowest second 57 |
+| Different game frames on the screen | 59.23 per second, slowest second 56 | 59.33, slowest second 56 |
+| Phone's screen | 120 Hz all the time | 120 Hz all the time |
+| From the game to the screen, median | 54.9 ms | 54.8 ms |
+| **Added delay**, goal under 50 ms | **39.9 ms** | 39.8 ms |
+| Added delay against the same game alone | 14.8 ms | 14.7 ms |
+| GPU time of the engine per frame, median | 7.4 ms | 7.4 ms |
+| Longest gap between two pictures | 34 ms | 42 ms |
+| Swipes sent, and seen by the game | 55, 55 | none |
+
+- "From the game to the screen" starts when the game hands its picture over and ends when Android reports it on the screen.
+  The delay of the touch screen is not in it. It was not checked on film.
+- **Two ways to count the added delay.** The strict one compares with the town game, MidFrame off, at 120 Hz: 15.0 ms from
+  the game to the screen. The test game alone needs 40.1 ms, because the phone then runs its screen at 60 Hz and the pictures
+  wait in a queue. Somebody who plays that game on this phone would notice the smaller number.
+- MidFrame built into the game adds only 16.8 ms, see [IN_GAME.md](IN_GAME.md).
+- The test game is light for the GPU. Whether a scene cut was shown as a generated frame was not checked. The HUD is part of the picture
+  that MidFrame gets, so it can tear, as described in IN_GAME.md.
+
+What did not work at first:
+
+- **A virtual display at the screen's 120 Hz.** The game's pictures landed on it one refresh early or late, 8 or 26 ms apart
+  instead of 17, and some twice. 54.0 to 57.2 generated frames per second in short trials. Now the virtual display asks for 60 Hz.
+- **Planning too tight.** With 16 ms from a picture's arrival to its generated frame the delay was 8 to 9 ms shorter, with
+  58.8 generated frames per second in 12 seconds. With 20 ms it was 59.3. The longer time is used, a full minute with the shorter
+  one was not tried.
+
 ## Real games, offline
 
-Same setup, Wi-Fi and mobile data off. "Pictures" is what the system counted for the game, not checked for
+These runs are from the first question, with the player in front and scrcpy's display. Same setup, Wi-Fi and mobile data off. "Pictures" is what the system counted for the game, not checked for
 being different. SuperTuxKart was not on the phone.
 
 | | Pictures of the game per second | Player, generated frames per second | Phone's screen |
@@ -80,7 +121,8 @@ being different. SuperTuxKart was not on the phone.
   the same message comes back at once. Its 3D part was not reached.
 - **The Third Person Shooter Demo** draws its 3D scene, and the swipes turn the camera.
 - **A heavy game takes the GPU away from the player.** With the demo the player made only 39 to 53 generated frames per
-  second instead of 59. The demo has no limit of 60 fps, so it takes what it can get. A limit was not tried.
+  second instead of 59. The demo has no limit of 60 fps, so it takes what it can get. The virtual display of step 2 runs
+  at 60 Hz, which should limit it. That was not tried yet.
 
 ## Try it
 
@@ -91,6 +133,15 @@ python3 android/testgame/behind.py quiet
 python3 android/testgame/behind.py swipe
 python3 android/testgame/focus.py plain --at 8:volume --seconds 18     the drop
 python3 android/testgame/focus.py keepfocus --gate                     the fix, 5 volume presses, 5 messages
+```
+
+Step 2 needs its own app, which installs next to the normal one. It has no icon and only the USB shell can start it:
+
+```
+cd android && ./gradlew :app:assembleGamewindow && cd ..
+adb install -r android/app/build/outputs/apk/gamewindow/app-gamewindow.apk
+python3 android/testgame/window.py alone
+python3 android/testgame/window.py on --events
 ```
 
 Turn off Wi-Fi and mobile data first, and leave the phone alone.

@@ -7,7 +7,7 @@ add_subdirectory(../../../../.. midframe)
 
 add_library(midframe_app SHARED app.cpp)
 target_compile_options(midframe_app PRIVATE -Wall -Wextra)
-# Marker and frame number reading, only for the live test build.
+# Marker and frame number reading, only for the live test and the game window.
 option(MIDFRAME_LIVETEST "Build the live test functions" OFF)
 if(MIDFRAME_LIVETEST)
     target_compile_definitions(midframe_app PRIVATE MIDFRAME_LIVETEST)

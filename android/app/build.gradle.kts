@@ -43,6 +43,14 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
         }
+        // A separate app that tests a game on a virtual display behind MidFrame, see docs/GAME_WINDOW.md.
+        // It only works together with a helper that is started over USB.
+        create("gamewindow") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".gamewindow"
+            signingConfig = signingConfigs.getByName("debug")
+            externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
+        }
     }
     externalNativeBuild {
         cmake {
@@ -51,6 +59,7 @@ android {
         }
     }
     // The shaders are read from where the engine and the bench keep them.
+    for (test in listOf("livetest", "gamewindow")) sourceSets.getByName(test).java.srcDir("src/framecode/kotlin")
     sourceSets["main"].assets.srcDirs("../../engine/shaders", "../../bench/shaders")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -226,8 +226,8 @@ struct App {
     }
 
 #ifdef MIDFRAME_LIVETEST
-    bool setupLive() {
-        marker = true;
+    bool setupLive(bool withMarker) {
+        marker = withMarker;
         markerProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kMarkerFragment}});
         sampleProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kSampleFragment}});
         sampleTexture = newTexture(frame_code::kBlocks, 2);
@@ -556,7 +556,7 @@ JNI(jfloatArray, selfTest)(JNIEnv* env, jobject, jlong p, jint scene, jint frame
 #ifdef MIDFRAME_LIVETEST
 #define LIVE_JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_midframe_app_LiveNative_##name
 LIVE_JNI(jboolean, isWaiting)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->isWaiting(id); }
-LIVE_JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
+LIVE_JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p, jboolean marker) { return app(p)->setupLive(marker); }
 LIVE_JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
 LIVE_JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
     const std::vector<jint> v = app(p)->takeCodes(all);
