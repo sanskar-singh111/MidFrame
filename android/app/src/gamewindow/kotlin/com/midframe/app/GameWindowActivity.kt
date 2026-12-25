@@ -52,8 +52,8 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
         }
         val v = Vsync().also { vsync = it }
         guard = RefreshGuard(this, holder.surface, intent.getBooleanExtra("guard", true))
-        game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 13),
-            intent.getIntExtra("w", 1600), intent.getIntExtra("h", 720), intent.getIntExtra("recover", 30)).apply { start() }
+        game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 21),
+            intent.getIntExtra("w", 1600), intent.getIntExtra("h", 720), intent.getIntExtra("recover", 15)).apply { start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {

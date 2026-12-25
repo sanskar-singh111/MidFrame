@@ -30,8 +30,6 @@ class GameWindow(
     private val recover: Int,
 ) : Thread("game window") {
     private companion object {
-        const val CHECK = 600      // pictures, 10 seconds of a 60 fps game. In 5 seconds chance decides too often
-        const val MOST_LOST = 24   // of them. With more, a 60 fps game falls below 57 generated frames per second
         const val OPEN = -2L  // what the system says as long as it does not know the time
     }
 
@@ -59,28 +57,6 @@ class GameWindow(
     private var anchorIndex = 0L
     private fun indexAt(ns: Long) = anchorIndex + (ns - anchorNs) / vsync.periodNs
     private fun timeOf(index: Long) = anchorNs + ((index - anchorIndex) * vsync.periodNs).roundToLong()
-
-    // With the short time per picture some frames come too late and are lost. Some games lose more than others. Then every picture gets one
-    // refresh more, and later the short time is tried again, each time after a longer wait.
-    private var extraNs = 0L
-    private var checked = 0
-    private var lost = 0
-    private var patience = 2  // checks until the short time is tried again
-    private var calm = 0
-
-    private fun count(r: Row) {
-        if (r.generatedNs == -1L || r.generatedNs == -3L || r.realNs == -1L || r.realNs == -3L) lost++
-        if (++checked < CHECK) return
-        if (extraNs == 0L && lost > MOST_LOST) {
-            extraNs = vsync.periodNs.toLong()
-            calm = 0
-        } else if (extraNs > 0 && ++calm >= patience) {
-            extraNs = 0
-            patience *= 2
-        }
-        checked = 0
-        lost = 0
-    }
 
     private val waiting = ArrayDeque<Row>()  // for their number or their display time
     private var unread = 0                   // rows at the end of [waiting] without a number
@@ -136,14 +112,12 @@ class GameWindow(
         val row = Row(input.timestamp)  // not when we were told: a newer picture can have replaced that one
         val woke = System.nanoTime()
         Native.copyVideo(gl, slot, matrix)
-        val soonest = ceil(indexAt(row.arrivedNs + budgetNs + extraNs)).toLong()
+        val soonest = ceil(indexAt(row.arrivedNs + budgetNs)).toLong()
         var index = maxOf(lastIndex + 1, soonest)
         // One picture that could be shown sooner than planned means nothing. But if all of the last [recover]
         // could, leave out one generated frame, which takes a refresh off the delay.
         leastSpare = minOf(leastSpare, index - soonest)
-        // With the longer time a picture that comes late does no harm, so MidFrame can catch up sooner.
-        val span = if (extraNs > 0) recover / 2 else recover
-        val check = pictures % span == span - 1
+        val check = pictures % recover == recover - 1
         val behind = index - soonest > 3 || check && leastSpare > 0
         if (check) leastSpare = Long.MAX_VALUE
         val make = generate && pictures > 0 && !behind
@@ -158,7 +132,7 @@ class GameWindow(
         row.realId = show(gl, slot, index)
         lastIndex = index
         row.drawnNs = System.nanoTime()
-        gpu.println("${row.arrivedNs},planned from arrival to generated frame,${(budgetNs + extraNs) / 1e6}")
+        gpu.println("${row.arrivedNs},planned from arrival to generated frame,${budgetNs / 1e6}")
         LiveNative.readCode(gl, slot)
         waiting.addLast(row)
         unread++
@@ -198,7 +172,6 @@ class GameWindow(
             val r = waiting.first()
             if (r.number == -2 || r.generatedNs == OPEN || r.realNs == OPEN) return
             waiting.removeFirst()
-            count(r)
             log.println("${r.number},${r.arrivedNs},${r.drawnNs},${r.generatedNs},${r.realNs}")
         }
     }
