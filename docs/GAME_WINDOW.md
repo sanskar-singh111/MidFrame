@@ -13,10 +13,10 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | 2. The game draws straight into MidFrame, with generated frames | **59.2 generated frames per second**, 39.9 ms of added delay |
 | 3. Pass touches on to the game, also two fingers | **Works, also with real fingers**, 0.4 ms later than without MidFrame |
 | 4. A heavy game | **Not in real play**: 59.05 generated frames per second on a fixed route with lower graphics, 58.12 over 10 minutes, but 52.79 played by hand. Good for games that need up to 10 ms of GPU time per frame |
-| A game from the Play Store | **SuperTuxKart: 58.32 generated frames per second**, 17.4 ms later than the game alone |
-| The delay in the game's own queue | **Solved**, 24.7 instead of 51.1 ms added in a game without a frame limiter |
+| A game from the Play Store | **SuperTuxKart: 59.25 generated frames per second**, 23.7 ms later than the game alone. 59.41 over 10 minutes, no GPU hang |
+| The delay in the game's own queue | **Goal of 25 ms met with a frame limiter**, 23.7 ms. **Missed without one**: 25.7 ms, it was 51.1 |
 | The screen gets stuck at 60 Hz | **MidFrame gets it back**, 0.24 s after a forced drop. 0 bad starts of 100 |
-| 5. Without a computer | not started |
+| 5. Without a computer | not started, [the plan](#step-5-the-plan-nothing-is-built-yet) |
 
 Steps 1 to 4 below were measured with a virtual display of 60 Hz and 20 ms of time per picture. That has changed since, see
 [The delay](#the-delay).
@@ -225,6 +225,9 @@ alone got the same touches. It runs on the phone's own screen then, which the ph
   gets small tears when a plant rushes past behind it. The worst one is at a jump of the camera, when the rescue bird carries the kart
   away: one generated frame, 8 ms long, is torn all over, with a wrong red ring next to the player icons and a broken map. The next picture is clean.
 
+- **That torn frame is a missed scene cut.** 25.1% of the blocks of that pair were lost, and the engine shows a real frame only over 29.5%. Of the
+  four jumps in that recording one was caught. A fix is on the branch `scene-cut`, because it changes the engine.
+
 ## The delay
 
 From here on there is one measure: the added delay against the same game alone. Goal: under 25 ms.
@@ -250,10 +253,8 @@ The time from a picture's arrival to its generated frame is now 13 instead of 20
 game's. That lowered the slow cases of the engine (95th percentile) from 8.5 to 6.1 ms.
 
 **The short time costs a few frames.** The system collects a generated frame about 5.5 ms after the game's picture arrives, and sometimes MidFrame needs a little
-longer. With the short time all the time the test game made 57.50 generated frames per second, and only 56.32 on a warm phone with volume presses and messages. So MidFrame counts
-the lost frames. If more than 4% are lost in ten seconds, every picture gets one refresh more, and later the short time is tried again.
-
-The final version, 60 seconds each, with swipes, the phone at 39 to 40 °C on the skin sensor:
+longer. With the short time all the time the test game made 57.50 generated frames per second, and only 56.32 on a warm phone with volume presses and messages. So for a while MidFrame
+counted the lost frames and switched between the short time and one refresh more. The switching version, 60 seconds each, with swipes, the phone at 39 to 40 °C on the skin sensor:
 
 | | SuperTuxKart, no limiter | SuperTuxKart, limit 60, with events | Test game, with events |
 |---|---|---|---|
@@ -264,11 +265,40 @@ The final version, 60 seconds each, with swipes, the phone at 39 to 40 °C on th
 | Gaps longer than one refresh | 63 | 54 | 61 |
 | Phone's screen | 120 Hz all the time | 120 Hz all the time | 120 Hz all the time |
 
-- **The first one is close to the goal.** On a cooler phone, at 36 °C and with the short time throughout, it was 19.1 ms with 58.05 generated frames per second.
-- Before, with 20 ms and the old queue, SuperTuxKart without a limiter had 3 gaps in 60 seconds. The shorter delay is paid for with about one gap a second.
+- On a cooler phone, at 36 °C and with the short time throughout, the first one was 19.1 ms with 58.05 generated frames per second.
+- Before, with 20 ms and the old queue, SuperTuxKart without a limiter had 3 gaps in 60 seconds. The short time was paid for with about one gap a second.
 - The test game alone is slow because its pictures wait in a queue at 60 Hz. That is why MidFrame adds so little there.
 - The generated frames were also counted in the system's own list of what was on the screen, not only in the app. Both agree, apart from one frame.
 - The shooter demo was not measured again.
+
+**The longer time is the default now.** Played by hand, the short time put 23 of 40 seconds under 57, the longer one 1 of 120. So the switching is gone, and every
+picture gets 21 ms from its arrival to its generated frame. The same three cases again, at 35 to 37 °C:
+
+| | SuperTuxKart, no limiter | SuperTuxKart, limit 60, with events | Test game, with events |
+|---|---|---|---|
+| **Added delay**, goal under 25 ms | **25.7 ms, missed** | **23.7 ms** | **6.9 ms** |
+| **Generated frames per second**, goal 57 | **59.02** | **59.25** | **59.48** |
+| Slowest second, seconds under 57 | 58, 0 | 56, 1 | 58, 0 |
+| GPU time of the engine / the game | 5.5 / 6.7 ms | 5.5 / 6.2 ms | 7.3 / 8.8 ms |
+| From the game to the screen | 65.6 ms | 46.8 ms | 46.9 ms |
+| Gaps longer than one refresh | 1 | 3 | 3 |
+| Phone's screen | 120 Hz all the time | 120 Hz all the time | 120 Hz all the time |
+
+- **A game without a frame limiter misses the goal**, by 0.7 ms. With a limiter it is met, with 1.3 ms to spare.
+- In return the picture is smoother: 1 to 3 gaps a minute instead of 54 to 63.
+
+**10 minutes of SuperTuxKart**, limit 60, with swipes, the phone charging over the cable. The high priority of MidFrame's GPU work was new, and the GPU hang of
+[an earlier version](ROADMAP.md) was never explained, so the phone's log was watched for it:
+
+| Minute | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Generated frames per second | 59.47 | 59.43 | 59.43 | 59.38 | 59.40 | 59.40 | 59.42 | 59.37 | 59.43 | 59.38 |
+| Skin sensor, °C | 38.2 | 38.7 | 39.2 | 39.6 | 40.0 | 40.4 | 40.7 | 40.8 | 41.0 | 41.3 |
+
+- **No GPU hang**, no GPU error and no crash in the log. The kernel's own log can't be read without root. Ten minutes do not prove that the hang is gone.
+- 59.41 generated frames per second over all, the slowest second had 55, and 5 of 600 seconds were under 57. 22.6 ms of added delay, 120 Hz all the time.
+- 30 gaps, the longest 59 ms. The engine took 5.5 ms per frame, the GPU reached 62 °C, the battery 37 °C.
+- The temperature was still rising slowly at the end.
 
 What did not help, in tries of 15 seconds: Android's frame rate setting for games (`cmd game set --fps 60`), because 60 fits twice into 120 and Android then picks 120. The system's
 list of apps that stay at 60 Hz, which is not used on a virtual display. Keeping MidFrame's thread on the fast cores. A processor hint, which this phone does not have.
@@ -286,6 +316,49 @@ In 1 of 29 earlier starts the screen fell to 60 Hz 0.6 s after the start and sta
   This was measured just before the last change to the timing, the guard is the same.
 - Nearly every start is below 120 Hz for its first 0.1 to 0.2 seconds, while the phone still switches.
 - Why the old start went wrong is still not known. The focus had stayed with MidFrame in that run.
+
+## Step 5: the plan, nothing is built yet
+
+Today a computer has to start the helper over USB. [Shizuku](https://github.com/RikkaApps/Shizuku) is a free app that can give
+another app the rights of the USB shell, if the owner of the phone agrees. MidFrame could then start its helper by itself.
+
+What is known from Shizuku's own pages:
+
+- The newest version, 13.6.0 from May 2025, names Android 16 QPR1 as supported. Whether it works on this phone is not known. Its manual warns
+  that many makers change Android in ways that stop it.
+- It can be started with one command over USB, or without a computer through Android's wireless debugging. After every restart of the phone
+  it has to be started again. On Android 13 and newer it can do that by itself in a trusted Wi-Fi.
+- An app can run its own class in a separate process with the rights of the shell ("UserService"). That is what the helper is today.
+- **A risk nobody here can remove:** in July 2026 Google was [discussing](https://www.androidauthority.com/google-android-on-device-adb-changes-discussion-3691371/)
+  to block debugging connections from a phone to itself. That would end the start without a computer. Nothing was decided then.
+
+**5a. The gate, small.** A test app with one button and no engine. It asks Shizuku for permission, starts the class in Shizuku's process and
+prints one line for each question. Every line has to be yes:
+
+| Question | How it is checked |
+|---|---|
+| Does Shizuku start on this phone, by USB command and by wireless debugging? | its own app says so, and the class reports user 2000, the shell |
+| Does it keep running? | asked again after the cable is pulled, Wi-Fi is off, the screen was locked, and 10 minutes have passed |
+| Can it make the same display? | the flags read back from the system are the ones the USB helper gets, `0x1fdcb` with STEAL_TOP_FOCUS_DISABLED |
+| Can it make the place held at 60 Hz, and start the test game in it? | the game's pictures arrive, at least 57 different ones per second for 60 seconds |
+| Can it pass on a touch and give the focus back? | the test game logs the swipe, the focus is MidFrame's again |
+
+If one is no, step 5 ends there as a no-go, and the game window stays a test over USB.
+
+**5b. The helper moves into the app.** The display, the place at 60 Hz, the touches and the focus go from `Behind.java` into that class. MidFrame hands over its surface directly, so the
+way through the provider, which only the USB shell may use today, is no longer needed. The class ends when MidFrame ends, as the helper does today when the
+cable is pulled. Pass: the same three cases as above, no worse than over USB: 57 generated frames per second, the same added delay within 2 ms, 120 Hz through volume presses and messages.
+
+**5c. Without the cable.** From a restart of the phone to a running game without a computer, then 10 minutes on battery. Pass: 57 generated frames per second, no GPU hang.
+
+**5d. Something to use.** A list of games to choose from, a way to stop, and clear words when Shizuku is not running.
+
+Fixed limits, from the start:
+
+- A separate build. The normal app keeps asking for no permissions and gets none of this code. `check_apk.py` checks that.
+- A fixed list of offline games, written into the app. Nothing else can be started, no online games.
+- The class accepts calls only from MidFrame itself, and can do only what the table above lists.
+- Shizuku gives every app that the owner allows the rights of the shell. So after each test it is stopped and removed, and wireless debugging is off again.
 
 ## Real games, offline
 

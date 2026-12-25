@@ -136,15 +136,17 @@ The plan was:
   over 10 minutes, but 52.79 played by hand, and 54 at 44 °C. No GPU hang. It works for games that need up to 10 ms of
   GPU time per frame on this phone.
 - **For light and medium games only**, decided after step 4.
-- A game from the Play Store, passed: SuperTuxKart offline, 58.32 generated frames per second, 17.4 ms more delay than the game alone.
-  Two minutes by hand: 58.57 and 20.0 ms. The real volume button, pressed five times, left the screen at 120 Hz.
-- The delay, solved: pictures waited in the game's own queue. The helper now holds the game at exactly 60 Hz, so Android keeps
-  that queue short, also without a frame limiter in the game. Goal: under 25 ms more than the game alone.
+- A game from the Play Store, passed: SuperTuxKart offline with its limit of 60 fps, 59.25 generated frames per second, 23.7 ms more delay than
+  the game alone. 59.41 over 10 minutes, up to 41 °C, no GPU hang. Two minutes by hand with the version before: 58.57 and 20.0 ms. The real volume button, pressed five times, left the screen at 120 Hz.
+- The delay: pictures waited in the game's own queue. The helper now holds the game at exactly 60 Hz, so Android keeps
+  that queue short. Goal: under 25 ms more than the game alone. Met with a frame limiter in the game, 23.7 ms. **Missed without one**, 25.7 ms
+  instead of 51.1 before.
+- Decided: every picture gets 21 ms until its generated frame. The shorter 13 ms saved up to 6 ms of delay but lost too many frames in real play.
 - Stuck at 60 Hz, solved: MidFrame notices it and takes the focus back, 0.24 s after a forced drop. 0 of 100 starts were bad. Why it
   happens is still not known.
-- Open: when to use the short time per picture, it loses too many frames in real play. The shooter demo with the shorter queue, long runs with the new version, the HUD in generated frames.
-- Step 5: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. A separate
-  build, only for a fixed list of offline games.
+- Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are not seen as a cut (branch `scene-cut`).
+- Step 5, planned in GAME_WINDOW.md: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. First a
+  small gate: does Shizuku start on this phone, and can it make the same display? A separate build, only for a fixed list of offline games.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,
