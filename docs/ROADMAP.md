@@ -120,6 +120,16 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
+## Game window: a game on a virtual display behind MidFrame (first test passed, not built)
+- Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
+- First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
+  without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
+  MidFrame. Numbers are in GAME_WINDOW.md.
+- Open: a press of the volume button while the game is played drops the screen to 60 Hz, and it
+  stayed there until the end of the run. Probably a message does it too.
+- Open: with a heavy game the player made only 39 to 53 generated frames per second. The GPU has to be shared.
+- Not measured: the added delay.
+
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,
   see-through buttons, thin objects.
