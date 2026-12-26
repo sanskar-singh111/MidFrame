@@ -5,7 +5,6 @@
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.midframe.testgame" />
-        <package android:name="com.midframe.tpsdemo" />
         <package android:name="org.supertuxkart.stk" />
     </queries>
     <application android:icon="@drawable/icon" android:label="MidFrame game window" tools:replace="android:label">

@@ -173,7 +173,7 @@ def run(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("how", choices=["home", "lock", "icon", "kill", "back", "quit"])
-    ap.add_argument("--game", choices=GAMES, default="test")
+    ap.add_argument("--game", choices=["test", "stk"], default="test")
     ap.add_argument("--by", choices=["stop", "crash", "system"], default="stop", help="only for kill")
     args = ap.parse_args()
     print(f"{args.how}{f' by {args.by}' if args.how == 'kill' else ''}, {args.game}")

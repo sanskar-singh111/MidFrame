@@ -459,6 +459,8 @@ if __name__ == "__main__":
         for base in ("alone60", "alone120"):
             print(f"{base}, from the game to the screen: {spread(alone_delays(base))}")
         sys.exit()
+    if args.shizuku and args.game == "tps":
+        sys.exit("The shooter demo is not on MidFrame's own list. Start it from this computer, without --shizuku.")
     if not args.report:
         on(args.name, args, GATE if args.events else [])
     passed = report(args.name, args.seconds, args.game == "test", GAMES[args.game][1], args.base)

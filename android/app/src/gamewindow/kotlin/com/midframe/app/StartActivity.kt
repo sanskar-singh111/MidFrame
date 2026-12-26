@@ -11,7 +11,7 @@ import rikka.shizuku.Shizuku
 import java.io.File
 
 /**
- * Says in words if Shizuku is ready, and has one button for every game of [GameService.GAMES] that is installed.
+ * Says in words if Shizuku is ready, with the steps to start it if it is not, and has one button for every game of [GameService.GAMES] that is installed.
  *
  * Writes steps.csv: the clock in ms, ms since the phone was started, what happened.
  */
@@ -19,18 +19,40 @@ class StartActivity : Activity() {
     private companion object {
         const val SHIZUKU = "moe.shizuku.privileged.api"
         const val RUNS = 10  // as many logs are kept
+
+        // The names are those of Android and of Shizuku 13.6 in English.
+        const val STEPS = """
+The first start of Shizuku
+
+1. Install Shizuku from the Play Store.
+2. Switch on the developer options: open the phone's settings, look for the build number under "About phone" and tap it seven times. On some phones it has another name or place.
+3. Connect to Wi-Fi. In the developer options switch on "USB debugging" and "Wireless debugging".
+4. Open Shizuku and tap "Pairing". Allow its notifications, the code is typed in there.
+5. In the settings tap the words "Wireless debugging", then "Pair device with pairing code". Leave the code on the screen, pull down the notifications and type it into the one from Shizuku.
+6. Go back to Shizuku and tap "Start" under "Start via Wireless debugging". It says "Shizuku is running" at the top.
+7. Come back here and tap "Allow MidFrame".
+8. Switch "Wireless debugging" off again. Wi-Fi can go off too, Shizuku keeps running.
+
+After every restart of the phone
+
+Only steps 3 and 6 again, and then 8. Pairing and allowing are needed once.
+
+If it does not work
+
+Shizuku keeps searching for the pairing service: allow it to run in the background in the phone's battery settings. It does not start: switch "Wireless debugging" off and on again.
+"""
     }
 
     private enum class State(val words: String, val button: String?) {
-        MISSING("Shizuku is not installed. MidFrame needs this free app to run a game behind it. You find it in the Play Store.", null),
-        STOPPED("Shizuku is not running. It has to be started again after every restart of the phone. Open it and start it there with wireless debugging, " +
-            "then come back here.", "Open Shizuku"),
+        MISSING("Shizuku is not installed. MidFrame needs this free app to run a game behind it. The steps are below.", null),
+        STOPPED("Shizuku is not running. It has to be started again after every restart of the phone. The steps are below.", "Open Shizuku"),
         REFUSED("Shizuku is running, but MidFrame is not allowed to use it yet.", "Allow MidFrame"),
         READY("Ready. Choose a game.", null),
     }
 
     private lateinit var says: TextView
     private lateinit var next: Button
+    private lateinit var steps: TextView
     private val games = ArrayList<Button>()
     private var last: State? = null
 
@@ -43,6 +65,7 @@ class StartActivity : Activity() {
         column {
             says = text()
             next = button("") { if (last == State.STOPPED) openShizuku() else Shizuku.requestPermission(1) }
+            steps = text(STEPS)
             for ((name, activity) in GameService.GAMES) {
                 val app = activity.substringBefore('/')
                 val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)) } catch (e: PackageManager.NameNotFoundException) { continue }
@@ -56,6 +79,8 @@ class StartActivity : Activity() {
                 "forgets computers that were allowed to debug. Stopping Shizuku does not undo either. Removing it takes the permission away, and the " +
                 "time can be switched on again in the developer options.\n\n" +
                 "Wireless debugging is only needed to start it. Switch it off afterwards.")
+            text("\nLicences\n\nMidFrame: MIT License, Copyright (c) 2026 Sanskar Singh\nhttps://github.com/sanskar-singh111/MidFrame\n\n" +
+                resources.openRawResource(R.raw.licences).bufferedReader().readText())
         }
         note("start screen opened")
         Shizuku.addBinderReceivedListener(changed)
@@ -89,6 +114,7 @@ class StartActivity : Activity() {
         says.text = state.words
         next.text = state.button
         next.visibility = if (state.button == null) Button.GONE else Button.VISIBLE
+        steps.visibility = if (state == State.MISSING || state == State.STOPPED) TextView.VISIBLE else TextView.GONE
         for (b in games) b.isEnabled = state == State.READY
     }
 

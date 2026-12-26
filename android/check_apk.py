@@ -1,10 +1,11 @@
-"""Looks inside a built APK for anything that belongs to the live test, the game window test or Shizuku.
+"""Looks inside a built APK for anything that belongs to the live test, the game window or Shizuku.
 
-    python3 android/check_apk.py app-release.apk               must have none of it
-    python3 android/check_apk.py --livetest app-livetest.apk   must have all of it
-    python3 android/check_apk.py --signed app-release.apk      and is not signed with a debug key
+    python3 android/check_apk.py app-release.apk                     must have none of it
+    python3 android/check_apk.py --livetest app-livetest.apk         must have all of the live test
+    python3 android/check_apk.py --gamewindow app-gamewindow.apk     must have the game window and Shizuku, and none of the live test
+    python3 android/check_apk.py --signed app-release.apk            and is not signed with a debug key
 
-The second form shows that the search works: the same words are found where they should be.
+The second and third form show that the search works: the same words are found where they should be.
 Needs the Android SDK build tools (ANDROID_HOME, or sdk.dir in android/local.properties).
 """
 import argparse
@@ -30,7 +31,9 @@ def run(*cmd):
 
 ap = argparse.ArgumentParser()
 ap.add_argument("apk")
-ap.add_argument("--livetest", action="store_true")
+kind = ap.add_mutually_exclusive_group()
+kind.add_argument("--livetest", action="store_true")
+kind.add_argument("--gamewindow", action="store_true")
 ap.add_argument("--signed", action="store_true")
 args = ap.parse_args()
 
@@ -41,6 +44,7 @@ with zipfile.ZipFile(args.apk) as z:
     dex = b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
     native = b"".join(z.read(n) for n in z.namelist() if n.endswith(".so"))
     files = z.namelist()
+    notices = b"".join(z.read(n) for n in files if n.endswith(".txt"))
 
 # What is searched, and whether it is there.
 found = {
@@ -52,18 +56,29 @@ found = {
     "code: accessibility service": b"Landroid/accessibilityservice/" in dex,
     "code: screen capture": b"Landroid/media/projection/" in dex,
     "code: overlay window": b"MidFrame overlay" in dex,
-    "code: live test classes": re.search(rb"Lcom/midframe/app/(Live|Overlay|Picture|AllowList|FrontApp)", dex) is not None,
+    "code: live test classes": re.search(rb"Lcom/midframe/app/(Live(?!Native)|Overlay|Picture|AllowList|FrontApp)", dex) is not None,
+    "code: frame number reader": b"Lcom/midframe/app/LiveNative;" in dex,
     "code: game window classes": re.search(rb"Lcom/midframe/(app/(Game(Window|Host|Service|Log)|StartActivity|Bridge|Touches|RefreshGuard)|shell/)", dex) is not None,
     "code: Shizuku": b"Lrikka/shizuku/" in dex or "rikka.shizuku" in manifest,
-    "native: live test functions": re.search(rb"setupLive|readCode|takeCodes|LiveNative", native) is not None,
+    "native: marker and frame number reader": re.search(rb"setupLive|readCode|takeCodes|LiveNative", native) is not None,
 }
 print(f"{Path(args.apk).name}: permissions {permissions or 'none'}, services {services or 'none'}, {len(files)} files")
+reader = {"code: frame number reader", "native: marker and frame number reader"}
+window = {"code: game window classes", "code: Shizuku"}
+wanted = set(found) - window if args.livetest else window | reader if args.gamewindow else set()
 bad = 0
 for what, there in found.items():
-    ok = there == (args.livetest and what not in ("code: game window classes", "code: Shizuku"))
+    ok = there == (what in wanted)
     bad += not ok
     print("ok  " if ok else "FAIL", what, "is there" if there else "is not there")
-if not args.livetest:
+if args.gamewindow:
+    # The one permission is Shizuku's own. It lets the app ask Shizuku, and the owner of the phone still has to agree there.
+    for ok, what in ((permissions == ["moe.shizuku.manager.permission.API_V23"], "asks only for the permission to talk to Shizuku"),
+                     (b"com.midframe.tpsdemo" not in dex and "com.midframe.tpsdemo" not in manifest, "the shooter demo is not on the list of games"),
+                     (b"Copyright (c) 2021 RikkaW" in notices, "the licence notice of Shizuku's library is in it")):
+        bad += not ok
+        print("ok  " if ok else "FAIL", what)
+elif not args.livetest:
     asks = bool(permissions) or "E: uses-permission" in manifest
     bad += asks
     print("ok  " if not asks else "FAIL", "the app asks for no permission at all")

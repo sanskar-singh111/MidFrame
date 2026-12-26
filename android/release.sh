@@ -1,11 +1,11 @@
 #!/bin/sh
-# Builds the signed release APKs, the app and the town game. Asks for the key's password and saves it nowhere.
+# Builds the signed release APKs: the app, the town game and the game window. Asks for the key's password and saves it nowhere.
 #   android/release.sh /path/to/release.p12
 set -e
 [ -f "$1" ] || { echo "usage: $0 /path/to/release.p12"; exit 1; }
 MIDFRAME_KEYSTORE="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(dirname "$0")"
-rm -f build/release/midframe-town-*
+rm -f build/release/midframe-town-* build/release/midframe-game-window-*
 trap 'stty echo' EXIT
 trap 'exit 1' INT TERM
 stty -echo
@@ -15,13 +15,22 @@ stty echo
 echo
 export MIDFRAME_KEYSTORE MIDFRAME_KEYSTORE_PASSWORD
 # No daemon: it would keep the password in memory after the build.
-./gradlew --no-daemon :app:assembleRelease :testgame:assembleRelease
+./gradlew --no-daemon :app:assembleRelease :testgame:assembleRelease :app:assembleGamewindow
 unset MIDFRAME_KEYSTORE_PASSWORD
-python3 check_apk.py --signed app/build/outputs/apk/release/app-release.apk
-python3 check_apk.py --signed testgame/build/outputs/apk/release/testgame-release.apk
-# The town game under the name it is published with, next to its checksum.
-town="midframe-town-$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' testgame/build.gradle.kts).apk"
-mkdir -p build/release
-cp testgame/build/outputs/apk/release/testgame-release.apk "build/release/$town"
-(cd build/release && shasum -a 256 "$town" > "$town.sha256" && cat "$town.sha256")
-echo "android/build/release/$town is ready"
+app=app/build/outputs/apk/release/app-release.apk
+town=testgame/build/outputs/apk/release/testgame-release.apk
+window=app/build/outputs/apk/gamewindow/app-gamewindow.apk
+python3 check_apk.py --signed $app
+python3 check_apk.py --signed $town
+python3 check_apk.py --gamewindow --signed $window
+# publish <apk> <name>: under the name it is published with and its version, next to its checksum.
+publish() {
+    version=$(sed -n 's/.*"versionName": "\(.*\)".*/\1/p' "$(dirname "$1")/output-metadata.json")
+    file="$2-$version.apk"
+    mkdir -p build/release
+    cp "$1" "build/release/$file"
+    (cd build/release && shasum -a 256 "$file" > "$file.sha256" && cat "$file.sha256")
+    echo "android/build/release/$file is ready"
+}
+publish $town midframe-town
+publish $window midframe-game-window

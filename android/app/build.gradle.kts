@@ -43,12 +43,11 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
         }
-        // A separate app that tests a game on a virtual display behind MidFrame, see docs/GAME_WINDOW.md.
+        // A separate app that shows a game on a virtual display behind MidFrame, see docs/GAME_WINDOW.md. Signed like the release build.
         // It needs a helper with the rights of the USB shell, which Shizuku starts, or a computer. No other build has Shizuku.
         create("gamewindow") {
             initWith(getByName("release"))
             applicationIdSuffix = ".gamewindow"
-            signingConfig = signingConfigs.getByName("debug")
             externalNativeBuild { cmake { arguments += listOf("-DMIDFRAME_LIVETEST=ON", "-DMIDFRAME_GAMEWINDOW=ON") } }
         }
     }
@@ -71,6 +70,10 @@ android {
 
 androidComponents {
     beforeVariants(selector().withBuildType("gamewindow")) { it.minSdk = 34 }  // the hidden parts it uses are not older
+    // It has a version of its own, apart from the app.
+    onVariants(selector().withBuildType("gamewindow")) { variant ->
+        variant.outputs.forEach { it.versionCode.set(3); it.versionName.set("1.2") }
+    }
 }
 
 dependencies {

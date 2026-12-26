@@ -30,11 +30,10 @@ class GameService(context: Context) : Binder() {
         const val CLOSE = LOG + 1
         const val DESTROY = 16777115   // Shizuku's own number
 
-        /** The only apps that can be started. Offline games, no online games. */
+        /** The only apps that can be started. Offline games that everyone can install, no online games. */
         val GAMES = mapOf(
             "test" to "com.midframe.testgame/.GameActivity",
             "stk" to "org.supertuxkart.stk/.SuperTuxKartActivity",
-            "tps" to "com.midframe.tpsdemo/com.godot.game.GodotAppLauncher",
         )
         const val GAME_HZ = 60f
         const val GOODBYE_MS = 2000L   // for the game to end by itself after its display is gone
