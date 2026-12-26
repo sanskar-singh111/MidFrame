@@ -213,7 +213,7 @@ struct Game {
             glUseProgram(copy);
             glUniform4f(glGetUniformLocation(copy, "uRect"), 0, 0, 1, 1);
             if (!inGame.setup(assets, w, h)) return false;
-            inGame.screen.open(display, surface, w, h, copy, inGame.cutFraction(), &inGame.stalls);
+            inGame.screen.open(display, surface, w, h, copy, &inGame.stalls);
             hudWidth = kHudHeight * float(w) / float(h);
             const auto build = [](const char* vertex, const char* fragment) { return program(fragment, vertex); };
             scene.setup(*play, build);

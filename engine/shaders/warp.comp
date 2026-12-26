@@ -11,10 +11,9 @@ layout(binding = 1) uniform sampler2D uB;
 layout(binding = 2) uniform highp sampler2D uMotion;
 layout(binding = 3) uniform sampler2D uHud;
 layout(rgba8, binding = 0) writeonly uniform mediump image2D uOut;
-layout(std430, binding = 0) readonly buffer Stats { uint bad; uint total; uint moved; };
+layout(std430, binding = 0) readonly buffer Stats { uint bad; uint total; uint moved; float limit; };
 layout(location = 0) uniform float uT;
-layout(location = 1) uniform float uCut;
-layout(location = 2) uniform int uHudLock;
+layout(location = 1) uniform int uHudLock;
 
 const mediump vec3 LUMA = vec3(0.30, 0.45, 0.25);
 
@@ -66,7 +65,7 @@ void main() {
     ivec2 q = 2 * ivec2(gl_GlobalInvocationID.xy);
     if (q.x >= size.x || q.y >= size.y) return;
     inv = 1.0 / vec2(size);
-    bool cut = float(bad) > uCut * float(max(total, 1u));  // show a real frame
+    bool cut = float(bad) > limit * float(max(total, 1u));  // show a real frame
     vec2 v = cut ? vec2(0.0) : pickVector(vec2(q) + 1.0);
 
     for (int i = 0; i < 4; i++) {

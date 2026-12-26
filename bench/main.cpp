@@ -124,7 +124,7 @@ static int runInterp(int argc, char** a) {
         glFinish();
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         const midframe::Stats s = engine.readStats();
-        fprintf(stderr, "pair %d bad %u/%u cut %d ms %.1f\n", i, s.badBlocks, s.totalBlocks, s.sceneCut, ms);
+        fprintf(stderr, "pair %d bad %u/%u cut %d ms %.1f changed %.3f\n", i, s.badBlocks, s.totalBlocks, s.sceneCut, ms, s.changed);
         if (!writeTexture(r.texture, cfg.width, cfg.height, out)) return 1;
     }
     if (GLenum e = glGetError()) {

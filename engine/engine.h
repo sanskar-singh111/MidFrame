@@ -33,10 +33,17 @@ struct Config {
     // Extra cost for moving at all. Keeps HUD, menus and flat areas still.
     float zeroBias = 0.0015f;
     // Fraction of blocks that must disagree with their neighbours before the pair
-    // is treated as a scene cut and no frame is generated. Measured on 115 cuts and
-    // 1119 normal pairs, recorded gameplay and test scenes: every cut is above 0.30,
-    // almost every normal pair below 0.28.
+    // is treated as a scene cut and no frame is generated. Very fast turns come close to it.
     float cutFraction = 0.295f;
+    // The limit falls to this one while the change of the brightness goes from the first to
+    // the second value. 0 is the same brightness everywhere, 2 is nothing in common.
+    float cutFractionChanged = 0.15f;
+    float cutChange = 0.35f, cutChangeFull = 0.6f;
+    // The limit is at most this if the pair before had almost no such blocks: at most 0.007
+    // in 55 camera jumps of a racing game, at least 0.011 in turns that come near the limit.
+    // The highest normal pair after a calm one has 0.187 to 0.203. The same pair can differ
+    // by 0.022 from one computer to another and with the start of the run.
+    float cutFractionCalm = 0.23f, cutCalm = 0.008f;
     bool hudLock = true;
     // Copy every pushed frame. Turn off to save a pass, but then a pushed texture
     // must stay unchanged until the next frame has been pushed and the frame
@@ -51,6 +58,7 @@ struct Result {
 struct Stats {
     unsigned badBlocks = 0;
     unsigned totalBlocks = 0;
+    float changed = 0;      // how differently the brightness is spread, 0 to 2
     bool sceneCut = false;  // the engine showed a real frame instead of a guess
 };
 
@@ -98,10 +106,10 @@ private:
     std::vector<GLuint> pyramid_[2];
     // One vector per 4x4 block of each level, in that level's pixels.
     std::vector<GLuint> motion_[2], scratch_;
-    int motionNow_ = 0;
+    int motionNow_ = 0;  // which of the two belongs to this pair, also for stats_
     bool hasPast_ = false;
 
-    GLuint out_ = 0, statsBuf_ = 0, copyFbo_[2] = {0, 0};
+    GLuint out_ = 0, stats_[2] = {0, 0}, shades_[2] = {0, 0}, copyFbo_[2] = {0, 0};
     GLuint pHud_ = 0, pDown_ = 0, pSearch_ = 0, pMedian_ = 0, pWarp_ = 0;
     std::vector<GLuint> textures_, programs_;
 };

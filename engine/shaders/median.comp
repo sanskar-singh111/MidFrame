@@ -6,13 +6,30 @@
 // detector knows whether the game is moving at all. And lost blocks, to spot
 // scene cuts: after a cut there is nothing to follow, so neighbouring blocks
 // point in random directions. In a fast turn they agree, even if matches are poor.
+// If both pictures show a wall or a sky of the same colour, those parts match by chance
+// even across a cut. So fewer lost blocks are enough in two cases: the brightness of the
+// whole picture has changed, or the pair before had almost no lost blocks. A turn gets
+// fast over several pairs, a cut comes from one to the next.
 precision highp float;
 precision highp int;
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 0) uniform highp sampler2D uIn;
 layout(rgba16f, binding = 0) writeonly uniform highp image2D uOut;
-layout(std430, binding = 0) buffer Stats { uint bad; uint total; uint moved; };
+layout(std430, binding = 0) buffer Stats { uint bad; uint total; uint moved; float limit; float changed; };
+layout(std430, binding = 1) readonly buffer ShadesA { uint shadeA[16]; };
+layout(std430, binding = 2) readonly buffer ShadesB { uint shadeB[16]; };
+layout(std430, binding = 3) readonly buffer Past { uint pastBad; uint pastTotal; };  // the pair before
 layout(location = 0) uniform int uCount;
+layout(location = 1) uniform vec4 uCut;  // share of lost blocks that makes a cut, without and with a full change, and where that begins and ends
+layout(location = 2) uniform vec2 uCalm;  // share that makes a cut after a calm pair, and below which share a pair is calm
+
+// How differently the brightness is spread in the two frames, 0 to 2.
+float change() {
+    float a = 0.0, b = 0.0, sum = 0.0;
+    for (int i = 0; i < 16; i++) { a += float(shadeA[i]); b += float(shadeB[i]); }
+    for (int i = 0; i < 16; i++) sum += abs(float(shadeA[i]) / max(a, 1.0) - float(shadeB[i]) / max(b, 1.0));
+    return sum;
+}
 
 void main() {
     ivec2 grid = imageSize(uOut);
@@ -34,6 +51,11 @@ void main() {
     vec4 m = vec4(v[bestI].xy, v[4].zw);
     imageStore(uOut, p, m);
     if (uCount == 1) {
+        if (p == ivec2(0)) {
+            changed = change();
+            limit = mix(uCut.x, uCut.y, clamp((changed - uCut.z) / (uCut.w - uCut.z), 0.0, 1.0));
+            if (float(pastBad) < uCalm.y * float(pastTotal)) limit = min(limit, uCalm.x);
+        }
         if (dot(m.xy, m.xy) > 0.25) atomicAdd(moved, 1u);
         if (m.w >= 0.05) {  // less than that is HUD only
             atomicAdd(total, 1u);
