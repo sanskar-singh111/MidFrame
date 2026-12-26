@@ -144,7 +144,7 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
-## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, the gate of step 5 passed, still a test)
+## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, 5a and 5b of step 5 passed, still a test)
 - Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
@@ -170,8 +170,11 @@ The plan was:
   happens is still not known.
 - Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are still not seen as a cut, 20 of 55.
 - Step 5, without a computer. The gate passed: Shizuku 13.6 starts on the phone alone through wireless debugging, survives 11.5 minutes locked with Wi-Fi off, and its
-  process makes the same display, holds the game at 60 Hz (59.58 pictures per second) and passes on a swipe. Next would be 5b, moving the helper into the app. A separate
+  process makes the same display, holds the game at 60 Hz (59.58 pictures per second) and passes on a swipe. A separate
   build, only for a fixed list of offline games. A risk stays: Google may block debugging from a phone to itself.
+- Step 5b, passed: MidFrame makes the display and starts the game itself, with the help of Shizuku. The three cases measured over USB and with Shizuku on the same day: 59.00, 59.22 and 59.47 generated
+  frames per second, the added delay at most 1.7 ms from USB, 120 Hz through 5 volume presses and 5 messages. After the home button and after a lock the same game goes on. When MidFrame is
+  killed, the game and its display are gone within 3 seconds. Locking first left a black screen, which is fixed. Next would be 5c, from a restart of the phone to the game without a computer.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,

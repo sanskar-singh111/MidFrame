@@ -4,7 +4,7 @@ Live mode failed because the iQOO Neo 7 keeps its screen at 60 Hz while a 60 fps
 [LIVE_MODE.md](LIVE_MODE.md). The phone does hold 120 Hz when the app in front shows 120 fps itself. So the
 idea is to turn it around: MidFrame is in front, and the game runs on a virtual display behind it.
 
-**This is a test over USB, not a feature.** A helper started from a computer makes the virtual display. Where it stands:
+**This is a test, not a feature.** A helper with the rights of the USB shell makes the virtual display. A computer or Shizuku starts it. Where it stands:
 
 | Step | Result |
 |---|---|
@@ -16,7 +16,7 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | A game from the Play Store | **SuperTuxKart: 59.25 generated frames per second**, 23.7 ms later than the game alone. 59.41 over 10 minutes, no GPU hang |
 | The delay in the game's own queue | **Goal of 25 ms met with a frame limiter**, 23.7 ms. **Missed without one**: 25.7 ms, it was 51.1 |
 | The screen gets stuck at 60 Hz | **MidFrame gets it back**, 0.24 s after a forced drop. 0 bad starts of 100 |
-| 5. Without a computer | **The gate passed**: Shizuku starts on the phone alone and makes the same display. [The rest is a plan](#step-5-without-a-computer) |
+| 5. Without a computer | **MidFrame starts the game itself, with Shizuku, as fast as over USB**: 59.00 to 59.47 generated frames per second. It survives the home button and the lock. [Not yet tried from a restart of the phone to the game](#step-5-without-a-computer) |
 
 Steps 1 to 4 below were measured with a virtual display of 60 Hz and 20 ms of time per picture. That has changed since, see
 [The delay](#the-delay).
@@ -356,9 +356,61 @@ The last three lines are from the run after the lock, on battery and with Wi-Fi 
   computers that were allowed to debug (`adb_allowed_connection_time`, from 7 days to never). Stopping it does not undo either. Both were put back by hand.
 - Not tested: a start after the phone was restarted, switching off USB debugging while Shizuku runs, and more than 11.5 minutes.
 
-**5b. The helper moves into the app.** The display, the place at 60 Hz, the touches and the focus go from `Behind.java` into that class. MidFrame hands over its surface directly, so the
-way through the provider, which only the USB shell may use today, is no longer needed. The class ends when MidFrame ends, as the helper does today when the
-cable is pulled. Pass: the same three cases as above, no worse than over USB: 57 generated frames per second, the same added delay within 2 ms, 120 Hz through volume presses and messages.
+### 5b. The helper moves into the app: passed
+
+`GameService.kt` runs in Shizuku's process. It makes the display and the place at 60 Hz, starts the game, passes on the touches and gives the focus back. MidFrame hands
+its surface over directly. The parts that need the rights of the shell are in `android/shell/Host.java`, which the USB helper uses too. The way over USB stays in the test app,
+to compare the two. In these runs the computer only touched the game, pressed the volume button, sent the messages and watched.
+
+The same three cases, 60 seconds each, offline, one after the other on the same day, at 33 to 38 °C on the skin sensor:
+
+| | SuperTuxKart, no limiter | SuperTuxKart, limit 60, with events | Test game, with events |
+|---|---|---|---|
+| **Generated frames per second**, goal 57: over USB | 58.83 | 59.22, 59.20 | 59.48 |
+| **With Shizuku** | **59.00** | **59.22** | **59.47** |
+| Slowest second, USB / Shizuku | 57 / 58 | 56, 56 / 58 | 57 / 57 |
+| **Added delay**: over USB | 26.4 ms | 21.7, 23.4 ms | 6.7 ms |
+| **With Shizuku**, goal within 2 ms | **26.3 ms** | **23.4 ms** | **6.7 ms** |
+| Gaps longer than one refresh, USB / Shizuku | 3 / 2 | 5, 4 / 3 | 4 / 3 |
+| Phone's screen, both | 120 Hz all the time | 120 Hz all the time | 120 Hz all the time |
+
+- Events are 5 presses of the volume button by command, each a real step, and 5 messages that popped up over the game.
+- The second case ran twice over USB, because it differs by 1.7 ms from run to run. An earlier version with Shizuku had 22.1 ms there, and 26.3 and 6.7 ms in the other two.
+- The 25 ms goal for a game without a frame limiter is missed as before, over USB and with Shizuku.
+- **A first set of SuperTuxKart runs was thrown away.** The game asked if it may go online, that question swallowed the taps, and its menu was measured instead of a race.
+  `window.py` now stops if no race is running, and keeps a picture of the end of every run.
+- Do Not Disturb hides messages. It was on during one evening of the earlier tests, and the phone's log shows that at least 4 messages just before midnight on 25 December never popped up. For the
+  runs above it was off.
+
+**What a player does.** `leave.py` measures 11 seconds of swipes on the phone's screen before and after:
+
+| | Test game | SuperTuxKart, in a race |
+|---|---|---|
+| **Home button**, 10 s away, back through the recent apps | **goes on**, 59.55 generated frames per second before and after | **goes on**, 59.55 and 59.55 |
+| **Locked**, unlocked by hand after 18 to 21 s | **goes on**, 59.45 and 59.45 | **goes on**, 59.45 and 59.45 |
+| MidFrame stopped by force | nothing left after 2.7 s | 2.9 s |
+| MidFrame crashes | 2.5 s | not tried |
+| MidFrame killed by Android after the home button | 2.7 s | 2.8 s |
+| MidFrame closed with the back button | 4.1 s | 4.0 s |
+
+- "Goes on" means the same game in the same process, the screen at 120 Hz, the focus with MidFrame, and in the test game 13 of 13 swipes and the same delay, 46.6 to 46.8 ms. While MidFrame is
+  away the game is paused, the clock of the race stands still.
+- "Nothing left" means no display, no helper, no process of the game, none of its sound, and the home screen has the focus.
+- Home was also pressed at five moments while the test game was still starting, 0.4 to 1.3 s after the start. It came back every time.
+- These five, and SuperTuxKart's home button and endings, were measured before the last fix, the one for the lock. The rest of the table is from the final version.
+
+Four faults were found and fixed on the way:
+
+- **The screen stayed black after unlocking.** The game's display sleeps and wakes apart from the phone's screen: the power button puts both to sleep, unlocking wakes only one. The helper now
+  wakes the game's display when MidFrame is back, and keeps it awake while MidFrame is seen. That a game nobody touches would otherwise fall asleep was not tried.
+- **The game had its own entry in the recent apps.** Opened there, it moved to the phone's own screen, without MidFrame. Now only MidFrame is listed.
+- **SuperTuxKart's process stayed** after MidFrame was gone, without a screen or sound. The phone protects apps that just played sound. The helper now stops the game, 2 seconds after its display is gone.
+- **Closing MidFrame and starting it again at once** gave the new start the old helper. Every start has its own now.
+
+Still open: a game that is opened with its own icon while MidFrame is away. It probably leaves MidFrame's display as well.
+
+Shizuku was started with its USB command here. It gave itself the permission to change secure settings, as in 5a. The time after which Android forgets computers stayed at 7 days this time.
+Afterwards the permission was taken back, Shizuku stopped and the test app removed.
 
 **5c. Without the cable.** From a restart of the phone to a running game without a computer, then 10 minutes on battery. Pass: 57 generated frames per second, no GPU hang.
 
@@ -412,6 +464,17 @@ python3 android/testgame/window.py alone
 python3 android/testgame/window.py on --events
 ```
 
+The same with Shizuku instead of the computer. Shizuku has to run, and it asks once if MidFrame may use it:
+
+```
+python3 android/testgame/window.py on --events --shizuku
+python3 android/testgame/window.py on --game stk --shizuku
+python3 android/testgame/leave.py home [--game stk]
+python3 android/testgame/leave.py lock [--game stk]        unlock the phone when it says so
+python3 android/testgame/leave.py kill [--by crash | --by system]
+python3 android/testgame/leave.py back
+```
+
 Step 3 needs the build of the test game that logs every finger. It installs next to the normal one:
 
 ```
@@ -429,7 +492,7 @@ python3 android/testgame/window.py alone --game tps
 python3 android/testgame/window.py on --game tps [--low | --size 1280x576] [--seconds 600]
 ```
 
-SuperTuxKart from the Play Store, with touch controls switched on in its settings:
+SuperTuxKart from the Play Store, with touch controls switched on in its settings, and its question about the internet answered with no:
 
 ```
 python3 android/testgame/window.py alone --game stk
