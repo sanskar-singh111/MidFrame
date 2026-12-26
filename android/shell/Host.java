@@ -2,20 +2,28 @@ package com.midframe.shell;
 
 import android.annotation.SuppressLint;
 import android.content.AttributionSource;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.hardware.display.VirtualDisplayConfig;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcel;
+import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
+import android.os.RemoteException;
 import android.os.SystemClock;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.InputEvent;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceControl;
@@ -163,6 +171,92 @@ public class Host {
     public static String focus() throws Exception {
         Object task = focused.invoke(taskManager);
         return task == null ? "none" : field(task, "displayId") + "," + String.valueOf(field(task, "topActivity")).replaceAll("ComponentInfo\\{|\\}", "");
+    }
+
+    /** Is one of [app]'s screens on this display? */
+    public static boolean has(int display, String app) throws Exception {
+        for (Object task : (java.util.List<?>) taskManager.getClass().getMethod("getAllRootTaskInfosOnDisplay", int.class).invoke(taskManager, display)) {
+            Object base = field(task, "baseActivity");
+            if (base instanceof ComponentName && ((ComponentName) base).getPackageName().equals(app)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * As long as this is on, nobody can start [app], and [tried] is told when somebody does. The launcher would take the running game off
+     * its display and put it on the phone's own screen, and not every game survives that. Null switches it off. The system forgets it when this program ends.
+     */
+    public static void guard(String app, Runnable tried) throws Exception {
+        Object activities = Class.forName("android.app.ActivityManager").getDeclaredMethod("getService").invoke(null);
+        Class<?> type = Class.forName("android.app.IActivityController"), stub = Class.forName("android.app.IActivityController$Stub");
+        Method set = activities.getClass().getMethod("setActivityController", type, boolean.class);
+        if (app == null) {
+            set.invoke(activities, null, false);
+            return;
+        }
+        int starting = code(stub, "activityStarting"), resuming = code(stub, "activityResuming"), crashed = code(stub, "appCrashed"), stuck = code(stub, "systemNotResponding");
+        Binder binder = new Binder() {
+            @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+                if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags);
+                int answer = code == starting || code == resuming || code == crashed ? 1 : code == stuck ? -1 : 0;  // everything as usual
+                if (code == starting) {
+                    data.enforceInterface("android.app.IActivityController");
+                    if (data.readInt() != 0) Intent.CREATOR.createFromParcel(data);
+                    if (app.equals(data.readString())) {
+                        answer = 0;
+                        tried.run();
+                    }
+                }
+                if (reply != null) {
+                    reply.writeNoException();
+                    reply.writeInt(answer);
+                }
+                return true;
+            }
+        };
+        set.invoke(activities, java.lang.reflect.Proxy.newProxyInstance(Host.class.getClassLoader(), new Class<?>[]{type}, (p, m, a) -> m.getName().equals("asBinder") ? binder : null), false);
+    }
+
+    private static int code(Class<?> stub, String name) throws Exception {
+        Field f = stub.getDeclaredField("TRANSACTION_" + name);
+        f.setAccessible(true);
+        return f.getInt(null);
+    }
+
+    /** What "dumpsys [service] [args]" prints, without starting a program for it. */
+    public static String dump(String service, String... args) throws Exception {
+        IBinder binder = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, service);
+        ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+        Thread writer = new Thread(() -> {
+            try (ParcelFileDescriptor to = pipe[1]) {
+                binder.dump(to.getFileDescriptor(), args);
+            } catch (Exception e) {
+                // the reader sees the end
+            }
+        });
+        writer.start();
+        try (java.io.InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(pipe[0])) {
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    /** The rate of the phone's own screen, from the mode it is in. */
+    public static int hz() throws Exception {
+        Object displays = Class.forName("android.hardware.display.DisplayManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
+        Object info = displays.getClass().getDeclaredMethod("getDisplayInfo", int.class).invoke(displays, 0);
+        int now = (int) field(info, "modeId");
+        for (Display.Mode m : (Display.Mode[]) field(info, "supportedModes")) if (m.getModeId() == now) return Math.round(m.getRefreshRate());
+        return 0;
+    }
+
+    /** Presses the back key on the game's display. */
+    public static void back(int display) throws Exception {
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            KeyEvent e = new KeyEvent(now, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+            setDisplay.invoke(e, display);
+            inject.invoke(input, e, 0);
+        }
     }
 
     /** One finger event as MidFrame's Touches.kt writes it, on a display of [w] x [h]. */

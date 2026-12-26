@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.Process
 import android.view.Surface
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import kotlin.math.ceil
 import kotlin.math.roundToLong
@@ -21,6 +22,7 @@ import kotlin.math.roundToLong
  */
 class GameWindow(
     private val context: Context,
+    private val folder: File,
     private val window: Surface,
     private val vsync: Vsync,
     private val generate: Boolean,
@@ -67,9 +69,8 @@ class GameWindow(
         // New pictures come straight to this thread. Every hand-over to another thread costs time that the generated frame needs.
         Looper.prepare()
         looper = Looper.myLooper()
-        val folder = context.getExternalFilesDir(null)
-        val log = PrintWriter(File(folder, "window.csv").bufferedWriter())
-        val gpu = PrintWriter(File(folder, "window_gpu.csv").bufferedWriter())
+        val log = PrintWriter(FileOutputStream(File(folder, "window.csv"), true).bufferedWriter())  // goes on after MidFrame was away
+        val gpu = PrintWriter(FileOutputStream(File(folder, "window_gpu.csv"), true).bufferedWriter())
         val gl = Native.create(context.assets)
         var input: SurfaceTexture? = null
         var game: Surface? = null

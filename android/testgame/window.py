@@ -139,8 +139,8 @@ def into_the_game(helper, game):
     for x, y, wait in MENU.get(game, []):
         helper.say(f"tap {x} {y}")
         time.sleep(wait)
-    # A question of the game can swallow the taps, and then the menu would be measured. Its log names the shaders of the track.
-    if game == "stk" and "shaders/degraded_ibl" not in shell(f"cat {STK_LOG}", check=False):
+    # A question of the game can swallow the taps, and then the menu would be measured. Its log has a line for every race that has loaded.
+    if game == "stk" and "Track: Overall scene complexity" not in shell(f"cat {STK_LOG}", check=False):
         sys.exit("SuperTuxKart is not racing. Look at its main menu: it may be asking if it can go online.")
 
 
@@ -222,11 +222,11 @@ def match(rows, pictures):
     return out
 
 
-def started(game):
+def started(game, files=FILES):
     """Waits until MidFrame's own log says that the game runs."""
     end = time.time() + 20
     while time.time() < end:
-        log = shell(f"cat {FILES}/host.csv 2>/dev/null", check=False)
+        log = shell(f"cat {files}/host.csv 2>/dev/null", check=False)
         if f",started {game}" in log:
             return
         if ",stopped" in log:
@@ -245,15 +245,17 @@ def on(name, args, events):
     size = tuple(map(int, args.size.split("x")))
     shell(f"am force-stop {package}; am force-stop {WINDOW}; logcat -c")
     shell(f"am start -W --display 0 -n {WINDOW}/com.midframe.app.GameWindowActivity --ei budget {args.budget} --ez generate {str(not args.off).lower()} "
-          f"--ei w {size[0]} --ei h {size[1]} --ez guard {str(not args.noguard).lower()} --ei recover {args.recover}{f' --es game {args.game}' if args.shizuku else ''}")
+          f"--ei w {size[0]} --ei h {size[1]} --ez guard {str(not args.noguard).lower()} --ei recover {args.recover}{f' --es game {args.game}' if args.shizuku else ''} --ez log {str(args.log).lower()}")
     if args.shizuku:
         helper = Helper("of", OUT / f"{name}.csv", size=size)
     else:
         helper = Helper("keepfocus", OUT / f"{name}.csv", f"{WINDOW}.bridge {args.hz} {args.exact or ''}", size)
     try:
         if args.shizuku:
-            started(args.game)
+            files = f"{FILES}/runs/{shell(f'ls {FILES}/runs | tail -1').strip()}" if args.log else FILES
+            started(args.game, files)
         else:
+            files = FILES
             shell(f"am start -W --display {helper.id} {helper.area} -n {activity}")
         into_the_game(helper, args.game)
         watch = Watch(package, OUT / f"{name}_layer.txt")
@@ -287,7 +289,7 @@ def on(name, args, events):
         (OUT / f"{name}_tps.csv").write_text(shell(f"cat {TPS_FOLDER}/run_window.csv 2>/dev/null; rm -f {TPS_FOLDER}/run_window.csv", check=False))
         (OUT / f"{name}_log.txt").write_text(shell("logcat -d", check=False))
         print("still running at the end:", ", ".join(p for p in (package, WINDOW) if shell(f"pidof {p}", check=False).strip()) or "nothing")
-        for what, path in (("window", f"{FILES}/window.csv"), ("refresh", f"{FILES}/refresh.csv"), ("host", f"{FILES}/host.csv"), ("gpu", f"{FILES}/window_gpu.csv"), ("game", f"{GAME_FILES}/frames.csv"), ("touches", f"{GAME_FILES}/touches.csv")):
+        for what, path in (("window", f"{files}/window.csv"), ("refresh", f"{files}/refresh.csv"), ("host", f"{files}/host.csv"), ("gpu", f"{files}/window_gpu.csv"), ("game", f"{GAME_FILES}/frames.csv"), ("touches", f"{GAME_FILES}/touches.csv")):
             (OUT / f"{name}_{what}.csv").write_text(shell(f"cat {path} 2>/dev/null", check=False))
     finally:
         shell(f"am force-stop {package}; am force-stop {WINDOW}")
@@ -425,6 +427,7 @@ if __name__ == "__main__":
     ap.add_argument("--budget", type=int, default=21, help="ms from the arrival of a picture to its generated frame")
     ap.add_argument("--hz", type=int, default=0, help="rate of the virtual display, 0 for the screen's")
     ap.add_argument("--shizuku", action="store_true", help="MidFrame starts the game with the help of Shizuku, not this computer")
+    ap.add_argument("--log", action="store_true", help="only with --shizuku: MidFrame writes its own log too, for played.py")
     ap.add_argument("--off", action="store_true", help="without generated frames")
     ap.add_argument("--same", action="store_true", help="only for \"alone\" with the test game: measured like any other game")
     ap.add_argument("--quiet", action="store_true", help="without swipes")

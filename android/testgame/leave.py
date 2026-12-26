@@ -5,11 +5,13 @@
     python3 android/testgame/leave.py kill               MidFrame is stopped by force in the middle of the game
     python3 android/testgame/leave.py kill --by crash    it crashes
     python3 android/testgame/leave.py kill --by system   the player has left it with the home button, and Android kills it to get memory back
-    python3 android/testgame/leave.py back               the player closes MidFrame
+    python3 android/testgame/leave.py icon               the home button, then the game is opened with its own icon. MidFrame has to come back by itself
+    python3 android/testgame/leave.py back               the back key, which goes to the game. The test game closes, and MidFrame with it
+    python3 android/testgame/leave.py quit               the game is gone, as after a crash
     ... [--game stk]
 
-"home" and "lock" pass if the same game goes on by itself: the same process, 57 generated frames per second, the screen at 120 Hz, the
-focus with MidFrame, and every swipe on the phone's screen reaches the game. "kill" and "back" pass if nothing is left within 5 seconds: no display,
+"home", "lock" and "icon" pass if the same game goes on by itself: the same process, 57 generated frames per second, the screen at 120 Hz, the
+focus with MidFrame, and every swipe on the phone's screen reaches the game. "kill", "back" and "quit" pass if nothing is left within 5 seconds: no display,
 no helper, no game and none of its sound, and the focus is with the app on the phone's own screen.
 
 Needs the same as window.py --shizuku. The logs are kept in build/behind.
@@ -110,8 +112,8 @@ def run(args):
         ok = measure(helper, log, "before", package)
         before = look(package)
         picture(f"leave_{args.how}_{args.game}_before")
-        if args.how in ("home", "lock"):
-            shell(f"input keyevent {'HOME' if args.how == 'home' else 'POWER'}")
+        if args.how in ("home", "lock", "icon"):
+            shell(f"input keyevent {'POWER' if args.how == 'lock' else 'HOME'}")
             time.sleep(2)
             print("  away:", look(package))
             time.sleep(AWAY - 2)
@@ -122,11 +124,16 @@ def run(args):
                 time.sleep(1)
                 if not in_front():
                     print("BACK TO MIDFRAME PLEASE, through the list of recent apps", flush=True)
+            elif args.how == "icon":  # as the launcher does it. Not with "monkey", which hooks into the same place as the helper
+                shell(f"am start --display 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {activity}")
+                tapped = time.time()
             else:
                 print("UNLOCK THE PHONE NOW", flush=True)
             end = time.time() + 240
             while time.time() < end and not in_front():
                 time.sleep(0.3)
+            if args.how == "icon":
+                print(f"  MidFrame is back {time.time() - tapped:.1f} s after the icon")
             time.sleep(4)
             ok &= measure(helper, log, "after", package)
             after = look(package)
@@ -141,6 +148,8 @@ def run(args):
                     shell("input keyevent HOME")
                     time.sleep(3)
                 shell({"stop": f"am force-stop {WINDOW}", "crash": f"am crash {WINDOW}", "system": f"am kill {WINDOW}"}[args.by])
+            elif args.how == "quit":
+                shell(f"am force-stop {package}")
             else:
                 shell("input keyevent BACK")
             begin, gone = time.time(), None
@@ -163,7 +172,7 @@ def run(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("how", choices=["home", "lock", "kill", "back"])
+    ap.add_argument("how", choices=["home", "lock", "icon", "kill", "back", "quit"])
     ap.add_argument("--game", choices=GAMES, default="test")
     ap.add_argument("--by", choices=["stop", "crash", "system"], default="stop", help="only for kill")
     args = ap.parse_args()

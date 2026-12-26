@@ -1,6 +1,5 @@
 package com.midframe.app
 
-import android.app.Activity
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -15,7 +14,7 @@ import java.io.File
  *
  * Writes refresh.csv: time in ns, what happened, the measured rate.
  */
-class RefreshGuard(private val activity: Activity, private val surface: Surface, private val acts: Boolean) : Choreographer.FrameCallback {
+class RefreshGuard(folder: File, private val surface: Surface, private val acts: Boolean) : Choreographer.FrameCallback {
     private companion object {
         const val FRAMES = 12         // the last intervals, 0.1 s at 120 Hz and 0.2 s at 60
         const val SLOW_NS = 10_500_000L
@@ -27,7 +26,7 @@ class RefreshGuard(private val activity: Activity, private val surface: Surface,
     private var slowSince = 0L
     private var triedAt = 0L
     private var running = true
-    private val file = File(activity.getExternalFilesDir(null), "refresh.csv").apply { delete() }
+    private val file = File(folder, "refresh.csv")
     private val ui = Handler(Looper.getMainLooper())
 
     init { Choreographer.getInstance().postFrameCallback(this) }
