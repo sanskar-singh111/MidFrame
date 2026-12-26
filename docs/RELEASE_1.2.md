@@ -1,0 +1,47 @@
+The game window: a 60 fps game that knows nothing about MidFrame, shown with about 120 fps. MidFrame is in front, and the game runs on a second, invisible screen behind it. The game draws straight into MidFrame, which adds a generated frame between every two, and touches go on to the game. The game is not changed, and nothing is captured or recorded.
+
+It works without a computer, with the help of the free app [Shizuku](https://github.com/RikkaApps/Shizuku). It is for light and medium offline games. Two can be started: **SuperTuxKart** and the MidFrame test game.
+
+**The MidFrame app and the town demo have not changed.** `midframe-1.0.apk` and `midframe-town-1.1.apk` are the same files as before.
+
+## Install
+`midframe-game-window-1.2.apk`, for Android 14 or newer, 64-bit ARM, OpenGL ES 3.1 and a 120 Hz screen. It is an app of its own, next to the normal one.
+
+1. Install it, and SuperTuxKart and Shizuku from the Play Store.
+2. Open "MidFrame game window" and follow its steps for the first start of Shizuku. They need Wi-Fi and the developer options.
+3. Tap "Allow MidFrame", then "Play SuperTuxKart".
+
+After every restart of the phone Shizuku has to be started again. If you built the game window yourself before, uninstall that build first. The SHA-256 is in the `.sha256` file next to it.
+
+## Measured
+On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with SuperTuxKart 1.5 offline at 1600x720.
+
+| | 60 seconds with this APK | 10 minutes by hand on battery, an earlier build |
+|---|---|---|
+| Generated frames on the screen, goal 57 | **TO BE MEASURED** | **59.28 per second** |
+| Seconds under 57 | TO BE MEASURED | 10 of 600 |
+| Phone's screen | TO BE MEASURED | 120 Hz all the time |
+| Added delay against the game alone | TO BE MEASURED | 24.7 ms |
+| Skin sensor, at most | TO BE MEASURED | 42.1 °C |
+
+- The battery went from 82 to 77% in the 10 minutes. No GPU hang and no GPU error.
+- From the start of the phone to a race, without a computer: 4 minutes and 5 seconds, with Shizuku paired before.
+- After the home button or the lock the same race goes on.
+
+## Known limits
+- **Light and medium games only.** A heavy 3D shooter demo got 52.79 generated frames per second played by hand.
+- **Offline games only**, from a fixed list in the app. Never for online competitive games: many ban such tools, and the added delay makes aiming worse.
+- **Shizuku has to be started again after every restart of the phone.** Google has discussed blocking debugging from a phone to itself, which would end the start without a computer.
+- **Shizuku changes the phone.** It gives itself the permission to change protected settings, and may switch off the time after which Android forgets computers that were allowed to debug. The app says how to undo both. Allow only apps that you trust in it.
+- The HUD is part of the picture here. In generated frames the last digits of the game's clock are smeared, and the edge of a button can tear when something rushes past behind it.
+- Jumps of the camera are not always seen. Then one torn frame shows for 8 ms.
+- An unexplained GPU hang of earlier test builds has not come back, but that does not prove that it is fixed.
+- The steps for the first start of Shizuku were written for Android and Shizuku 13.6 in English. Names differ between phones.
+- Only one phone was tested.
+
+## Permissions
+The game window asks for one, to talk to Shizuku, and you still have to allow it there. It has no screen capture, no overlay and no accessibility service. The normal app and the town game still ask for none.
+
+All numbers and what did not work: [docs/GAME_WINDOW.md](https://github.com/sanskar-singh111/MidFrame/blob/main/docs/GAME_WINDOW.md).
+
+Code: MIT. The game window contains the [Shizuku API](https://github.com/RikkaApps/Shizuku-API), copyright (c) 2021 RikkaW, MIT License. The SuperTuxKart clip in the README is CC BY-SA 4.0, the shooter demo clip CC BY 3.0, see [Credits](https://github.com/sanskar-singh111/MidFrame#credits).

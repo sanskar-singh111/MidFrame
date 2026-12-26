@@ -2,7 +2,8 @@
 
 An open frame generation engine for Android GPUs. It looks at two real frames,
 works out how everything moved, and builds the frame that belongs in between.
-60 fps in, 120 fps out.
+60 fps in, 120 fps out. New in v1.2: [the game window](#game-window), which does that for a game that
+knows nothing about MidFrame.
 
 Written from scratch in OpenGL ES 3.1 compute shaders and C++17. No vendor
 extensions, no pretrained model, no code or shaders from other tools.
@@ -25,6 +26,7 @@ clip after the button is pressed, the whole clip has no cut there.
 
 | | Measured |
 |---|---|
+| **[Game window](#game-window), SuperTuxKart behind MidFrame** | **59.28 generated frames per second** over 10 minutes played by hand on battery. Adds 24.7 ms of delay |
 | **[Built into a 60 fps game](#inside-a-game)** | **59.5 generated frames per second on the screen** in 60 seconds, 59.6 over 10 minutes on battery and over 2 hours. Adds 16.8 ms of delay |
 | Quality, 60 to 120 fps, built-in scenes | 36.1 to 43.9 dB, 2.7 to 9.8 dB above OpenCV DIS flow |
 | Quality, 30 to 60 fps, three real games | 27.1 to 28.1 dB, about level with DIS flow, 1.4 to 4.3 dB above blending |
@@ -33,6 +35,46 @@ clip after the button is pressed, the whole clip has no cut there.
 | Live mode over a running game | **No-go on the test phone**, its screen stays at 60 Hz |
 
 The phone often ran its GPU slower than full speed, see [Speed on a phone](#speed-on-a-phone).
+
+## Game window
+
+[![Slow motion, SuperTuxKart in the game window, MidFrame off on the left, on on the right](docs/stk_preview.webp)](docs/stk_60_vs_120.mp4?raw=true)
+
+Half speed, MidFrame off on the left, on on the right. **[Download the whole clip](docs/stk_60_vs_120.mp4?raw=true)**
+(24 seconds, 7 MB, no sound). Best on a screen with 60 Hz or more. Clip: [SuperTuxKart](https://supertuxkart.net), track by
+Jean-Manuel Clémençon, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), **not MIT**, see [Credits](#credits).
+
+**What it does.** MidFrame is in front and the game runs on a second, invisible screen behind it. The game draws its 60 fps
+straight into MidFrame, which shows them with a generated frame in between, about 120 fps. Touches go on to the game. The game
+is not changed, and nothing is captured or recorded.
+
+**10 minutes of SuperTuxKart**, played by hand on battery, on an iQOO Neo 7 with Android 16:
+
+| | Measured |
+|---|---|
+| Generated frames on the screen, of 60 | **59.28 per second**, 10 of 600 seconds under 57 |
+| Phone's screen | 120 Hz all the time |
+| Added delay against the game alone | 24.7 ms |
+| Skin sensor, battery | 42.1 °C at most, 82 to 77% |
+
+**Install.** It is an app of its own, next to the normal one:
+
+1. Install `midframe-game-window-1.2.apk` from the [Releases page](https://github.com/sanskar-singh111/MidFrame/releases). It needs
+   Android 14 or newer, a 64-bit ARM chip and a 120 Hz screen.
+2. Install SuperTuxKart and [Shizuku](https://github.com/RikkaApps/Shizuku), both free in the Play Store. Shizuku lets MidFrame
+   make the second screen, with the same rights as a computer with USB debugging.
+3. Open "MidFrame game window". It shows the steps for the first start of Shizuku, without a computer.
+4. Tap "Allow MidFrame", then "Play SuperTuxKart".
+
+**Limits**
+
+- Only light and medium games that run at 60 fps. A heavy one, a 3D shooter demo, got 52.79 generated frames per second played by hand.
+- Offline games only, from a fixed list in the app: SuperTuxKart and the MidFrame test game, which comes with the town game.
+- Shizuku has to be started again after every restart of the phone. It also changes two things on the phone, the app tells which.
+- Android 14 or newer. Tested on one phone only.
+- The HUD is part of the picture here, so in generated frames the last digits of the game's clock are smeared.
+
+All numbers and what did not work: [docs/GAME_WINDOW.md](docs/GAME_WINDOW.md).
 
 ## Results
 
@@ -230,7 +272,7 @@ generated frame with the HUD in the picture (top) and drawn afterwards (bottom),
 
 ![Aim button, FPS box and map in a generated frame, before and after](docs/in_game_hud.png)
 
-This only works when MidFrame is built into the game: only the game has its picture without the HUD.
+The clean HUD only works when MidFrame is built into the game: only the game has its picture without the HUD.
 
 The earlier flat test scene froze for 7.6 seconds in a 10 minute run, and the cause is not known. It did not happen
 again in a 2 hour run, but that does not prove that it is fixed. The town is a light scene. A heavy game
@@ -242,7 +284,7 @@ leaves the GPU less time. All numbers and what did not work:
 Live mode would show generated frames on top of a running game. A test without generated
 frames stopped it: while a 60 fps game runs, the iQOO Neo 7 keeps its screen at 60 Hz, and
 nothing tried changed that. So there is no refresh left to show a generated frame, and live
-mode was not built. All numbers, and how to check another phone: [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
+mode was not built. The [game window](#game-window) gets around that by turning it around. All numbers, and how to check another phone: [docs/LIVE_MODE.md](docs/LIVE_MODE.md).
 
 ## How it works
 
@@ -292,6 +334,7 @@ python3 bench/compare.py compare.png       # docs/compare.png
 python3 bench/gameplay.py recording.mp4    # score a 60 fps game recording, 30 to 60 fps
 python3 bench/middle.py recording.mp4 pairs.csv    # where the hidden frames sit, needs gameplay.py --csv pairs.csv
 python3 bench/clip.py recording.mp4 out.mp4 --start 5    # slow motion, 60 against 120 fps
+python3 bench/clip.py on.mp4 out.mp4 --off off.mp4 --shift 0.373 --start 17    # the same from two 120 Hz recordings of a phone
 ```
 
 ### Android app
@@ -305,8 +348,11 @@ cd android
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+The game window is a separate build, `./gradlew assembleGamewindow`, for Android 14 or newer.
+
 The app and the town game ask for no permissions. They have no accessibility service, no screen capture
-and no foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file.
+and no foreground service, and `python3 android/check_apk.py <apk>` checks that in the built file. The game window
+asks for one, to talk to Shizuku, and `--gamewindow` checks that there is no other.
 The app uses the shaders in `engine/shaders` directly.
 Reports are also saved to `Android/data/com.midframe.app/files/report.txt`, because
 some phones hide app logs. The test screens can be started from a computer:
@@ -320,7 +366,7 @@ The video has to be in `Android/data/com.midframe.app/files`, where the app may 
 
 Without a release key the build is signed with your own debug key, which is fine for your own
 phone. Such a build cannot update the APK from the Releases page, uninstall that one first.
-`android/release.sh <key file>` makes the signed ones, the app and the town game. It asks for the password
+`android/release.sh <key file>` makes the signed ones, the app, the town game and the game window. It asks for the password
 and saves it nowhere.
 
 ## Fair play
@@ -329,6 +375,29 @@ Not for online competitive games. Many ban third-party tools, and the added dela
 makes aiming worse, not better. Meant for offline games, emulators and video.
 
 ## Credits
+
+### SuperTuxKart
+
+The clip `docs/stk_60_vs_120.mp4` and its preview `docs/stk_preview.webp` show [SuperTuxKart](https://supertuxkart.net) 1.5.
+In the picture, by the licence files that come with the game:
+
+- Track "Gran Paradiso Island": copyright 2015 Jean-Manuel Clémençon, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- Kart "Pepper": copyright 2020 ZAQraven, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The character is by
+  David Revoy, [Pepper&Carrot](https://www.peppercarrot.com)
+- Steering wheel and touch buttons: copyright 2017 Néd J. Édoire, CC BY-SA 4.0
+- Flag next to the lap: Alina Oleynik, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- Some plants and rocks come from the game's shared library without a licence file of their own. The game
+  [accepts only art under free licences](https://supertuxkart.net/Licensing).
+
+The clip and the preview are under CC BY-SA 4.0 too, not under the MIT license. The authors have nothing to do with this
+project and do not endorse it.
+
+How it was made: a replay that comes with the game was shown twice in the game window, with MidFrame off and with MidFrame on, offline and
+started over USB. The phone's own recorder saved the screen both times, up to 120 pictures per second. While it recorded, MidFrame showed 59.5
+generated frames per second. 12 seconds were cut out, put side by side at the same moment of the race, made smaller, slowed to half speed and
+labelled. There was no sound. The recorder missed 11 of the 1440 pictures on the right and 6 of the 720 on the left, the picture before stays there.
+
+### Third Person Shooter Demo
 
 The clip `docs/tps_demo_60_vs_120.mp4` and its preview `docs/tps_demo_preview.webp` show the
 [Third Person Shooter Demo](https://github.com/godotengine/tps-demo) for the Godot Engine.
@@ -349,4 +418,6 @@ What we changed:
 
 ## License
 
-MIT, see [LICENSE](LICENSE), for everything except the shooter demo clip and its preview, see [Credits](#credits).
+MIT, see [LICENSE](LICENSE), for everything except the clips of SuperTuxKart and of the shooter demo and their previews, see [Credits](#credits).
+The game window contains the [Shizuku API](https://github.com/RikkaApps/Shizuku-API), copyright (c) 2021 RikkaW, MIT License too. Its notice is in
+[licences.txt](android/app/src/gamewindow/res/raw/licences.txt) and on the app's start screen.

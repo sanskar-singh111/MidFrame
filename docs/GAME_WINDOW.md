@@ -4,7 +4,8 @@ Live mode failed because the iQOO Neo 7 keeps its screen at 60 Hz while a 60 fps
 [LIVE_MODE.md](LIVE_MODE.md). The phone does hold 120 Hz when the app in front shows 120 fps itself. So the
 idea is to turn it around: MidFrame is in front, and the game runs on a virtual display behind it.
 
-**This is a test, not a feature.** A helper with the rights of the USB shell makes the virtual display. A computer or Shizuku starts it. Where it stands:
+**From v1.2 on it is an app of its own**, "MidFrame game window", for light and medium offline games. How to install it: [README](../README.md#game-window).
+A helper with the rights of the USB shell makes the virtual display. Shizuku starts it, or a computer for the tests. Measured on one phone. Where it stands:
 
 | Step | Result |
 |---|---|
@@ -16,7 +17,7 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | A game from the Play Store | **SuperTuxKart: 59.25 generated frames per second**, 23.7 ms later than the game alone. 59.41 over 10 minutes, no GPU hang |
 | The delay in the game's own queue | **Goal of 25 ms met with a frame limiter**, 23.7 ms. **Missed without one**: 25.7 ms, it was 51.1 |
 | The screen gets stuck at 60 Hz | **MidFrame gets it back**, 0.24 s after a forced drop. 0 bad starts of 100 |
-| 5. Without a computer | **MidFrame starts the game itself, with Shizuku, as fast as over USB**: 59.00 to 59.47 generated frames per second. It survives the home button and the lock. [Not yet tried from a restart of the phone to the game](#step-5-without-a-computer) |
+| 5. Without a computer | **MidFrame starts the game itself, with Shizuku, as fast as over USB**: 59.00 to 59.47 generated frames per second. It survives the home button and the lock. [From a restart of the phone to a race without a computer](#5c-without-the-cable-passed) in 4 minutes and 5 seconds, then 59.28 over 10 minutes by hand on battery |
 
 Steps 1 to 4 below were measured with a virtual display of 60 Hz and 20 ms of time per picture. That has changed since, see
 [The delay](#the-delay).
@@ -470,11 +471,17 @@ it afterwards. Measured from the first loaded race on, with the menus and loadin
   - Shizuku's pairing service ran for too long and Android noted it as a hang, 145 s after the game was started. MidFrame showed 58 to 60 generated frames per second in the seconds around it.
 - The time after which Android forgets computers stayed at 7 days. Shizuku gave itself the permission to change secure settings again. That was taken back, and the test app was removed.
 
-**5d. Something to use.** The start screen above is its smallest part. Not built: a design, help for the first start of Shizuku, and settings.
+### 5d. Something to use: the smallest version, in v1.2
+
+- A release build, signed like the other apps. `check_apk.py --gamewindow` checks that it asks only for the permission to talk to Shizuku.
+- The start screen has the steps for the first start of Shizuku, as long as it is not installed or not running. The steps after a restart were gone through by hand in 5c. The
+  first pairing was done in 5a, before this text was written, so nobody has followed the text from the beginning yet.
+- The shooter demo is off the list, because nobody can download it. The runs with it on this page were started over USB.
+- Not built: a design and settings.
 
 Fixed limits, from the start:
 
-- A separate build. The normal app keeps asking for no permissions and gets none of this code. `check_apk.py` checks that.
+- A separate app. The normal app keeps asking for no permissions and gets none of this code. `check_apk.py` checks that.
 - A fixed list of offline games, written into the app. Nothing else can be started, no online games.
 - The class accepts calls only from MidFrame itself, and can do only what the table above lists.
 - Shizuku gives every app that the owner allows the rights of the shell. So after each test it is stopped, the test app is removed, the two changes above are undone, and
@@ -511,7 +518,7 @@ python3 android/testgame/focus.py plain --at 8:volume --seconds 18     the drop
 python3 android/testgame/focus.py keepfocus --gate                     the fix, 5 volume presses, 5 messages
 ```
 
-Step 2 needs its own app, which installs next to the normal one. Its icon opens the start screen for games with Shizuku. The way over USB is started from the computer:
+From step 2 on it needs its own app, which installs next to the normal one. Its icon opens the start screen for games with Shizuku. The way over USB is started from the computer:
 
 ```
 cd android && ./gradlew :app:assembleGamewindow && cd ..
