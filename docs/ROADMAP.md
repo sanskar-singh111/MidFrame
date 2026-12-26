@@ -53,12 +53,27 @@ the next phase on a failed gate.
 - Missed scene cuts: found in SuperTuxKart behind MidFrame, where one jump of the camera gave a torn
   frame. 25.1% of its blocks were lost, the limit is 29.5%. A lower limit alone would take fast turns
   for cuts, they reach the same share. Two more signs lower it only where they apply: the brightness
-  of the whole picture changes, or the pair before had under 0.8% lost blocks. No new false cut on
-  the recordings of four games (Dead Trigger 2, the shooter demo and BGMI at 30 to 60 fps and at 60 to
-  120, SuperTuxKart), PSNR the same or better, no GPU time that could be measured. The margin is
-  thin: one normal BGMI pair has 19.0%, the limit after a calm pair is 20%.
+  of the whole picture changes, or the pair before had under 0.8% lost blocks. No GPU time that could
+  be measured.
+- Corrected: the first limit after a calm pair, 20%, did add a false cut. One BGMI pair, picture 2498,
+  has 18.7 to 19.1% on an ARM computer but 19.7 to 20.3% on an x86 one, depending on where the run
+  starts. Over 20% it counted as a cut, and that frame fell from 20.68 to 17.61 dB. Now the limit is 23%.
+  All recordings were run again on ARM and on an emulated x86 computer, which has 19.6 to 20.2% for that
+  pair. The most that one pair moved between the two and with the start was 2.2 points, so the limit
+  has to be further than that from the highest normal pair. The price is found jumps in SuperTuxKart:
+
+  | Limit after a calm pair | Found on ARM | Found on emulated x86 |
+  |---|---|---|
+  | none of this, v1.1 | 14 of 55 | 13 of 55 |
+  | 20% | 42 | 43 |
+  | 22% | 36 | 36 |
+  | **23%** | **35** | **32** |
+
+  With 23% no normal pair of the recordings turned into a cut on either computer: Dead Trigger 2, the
+  shooter demo and BGMI at 30 to 60 fps and at 60 to 120, and SuperTuxKart. PSNR is the same, on BGMI
+  0.01 dB better. The 7 false cuts that v1.1 has in the fastest turns are still there.
 - Open: heat at full GPU speed, HUD parts that tear over a moving background and false scene
-  cuts in the fastest turns, jumps between places that look alike (7 of 15 on two new SuperTuxKart
+  cuts in the fastest turns, jumps between places that look alike (10 of 15 on two new SuperTuxKart
   tracks are still missed), more games, other phones.
 
 ## Phase 3: live mode for offline games and emulators (no-go on the test phone)
