@@ -226,7 +226,8 @@ alone got the same touches. It runs on the phone's own screen then, which the ph
   away: one generated frame, 8 ms long, is torn all over, with a wrong red ring next to the player icons and a broken map. The next picture is clean.
 
 - **That torn frame is a missed scene cut.** 25.1% of the blocks of that pair were lost, and the engine shows a real frame only over 29.5%. Of the
-  four jumps in that recording one was caught. A fix is on the branch `scene-cut`, because it changes the engine.
+  four jumps in that recording one was caught. The engine now finds this one, and 35 of 55 such jumps instead of 14, see
+  [ROADMAP.md](ROADMAP.md). The frame rates and delays on this page were measured before that change.
 
 ## The delay
 

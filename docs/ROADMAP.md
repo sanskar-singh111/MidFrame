@@ -168,7 +168,7 @@ The plan was:
 - Decided: every picture gets 21 ms until its generated frame. The shorter 13 ms saved up to 6 ms of delay but lost too many frames in real play.
 - Stuck at 60 Hz, solved: MidFrame notices it and takes the focus back, 0.24 s after a forced drop. 0 of 100 starts were bad. Why it
   happens is still not known.
-- Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are not seen as a cut (branch `scene-cut`).
+- Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are still not seen as a cut, 20 of 55.
 - Step 5, without a computer. The gate passed: Shizuku 13.6 starts on the phone alone through wireless debugging, survives 11.5 minutes locked with Wi-Fi off, and its
   process makes the same display, holds the game at 60 Hz (59.58 pictures per second) and passes on a swipe. Next would be 5b, moving the helper into the app. A separate
   build, only for a fixed list of offline games. A risk stays: Google may block debugging from a phone to itself.
