@@ -9,6 +9,7 @@ import android.os.SystemClock;
 import android.view.Surface;
 
 import com.midframe.shell.Behind;
+import com.midframe.shell.Host;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -90,12 +91,12 @@ public class GateService extends Binder {
     private String display(Surface surface) throws Exception {
         close();
         if (context == null) {
-            context = Behind.context();
-            Behind.connect();
+            context = Host.context();
+            Host.connect();
         }
-        int flags = Behind.flags(true);
-        display = Behind.display(context, surface, W, H, DPI, flags, 0);
-        id = display.getDisplay().getDisplayId();
+        int flags = Host.flags(true);
+        display = Host.display(context, surface, W, H, DPI, flags, 0);
+        id = Behind.id = display.getDisplay().getDisplayId();
         SystemClock.sleep(300);  // until the window system knows the display
         return "asked for 0x" + Integer.toHexString(flags) + ", the system says " + readBack();
     }
@@ -112,7 +113,7 @@ public class GateService extends Binder {
     }
 
     private String game() throws Exception {
-        area = Behind.area(id, 60);
+        area = Host.area(id, 60);
         run("am", "force-stop", TESTGAME);
         String said = run("am", "start", "-W", "--display", "" + id, "--task-display-area-feature-id", "" + area, "-n", TESTGAME + "/.GameActivity");
         return "display " + id + ", place " + area + ", " + (said.contains("Status: ok") ? "started" : "failed: " + said.trim());
@@ -121,15 +122,15 @@ public class GateService extends Binder {
     private String swipe() throws Exception {
         File log = new File("/sdcard/Android/data/" + TESTGAME + "/files/touches.csv");
         long before = log.exists() ? Files.readAllLines(log.toPath()).size() : 0;
-        String focus = Behind.focus();
+        String focus = Host.focus();
         Behind.swipe(W, H, new float[]{0.375f, 0.5f, 0.625f, 0.5f, 0});
         SystemClock.sleep(200);
-        String after = Behind.focus();
-        Behind.focusFront();
+        String after = Host.focus();
+        Host.focusFront();
         SystemClock.sleep(200);
         List<String> lines = log.exists() ? Files.readAllLines(log.toPath()) : List.of();
         String seen = lines.size() == before + 1 ? lines.get(lines.size() - 1).split(",")[1] : lines.size() - before + " touches";
-        return "the game saw: " + seen + "; focus before " + focus + ", after the swipe " + after + ", at the end " + Behind.focus();
+        return "the game saw: " + seen + "; focus before " + focus + ", after the swipe " + after + ", at the end " + Host.focus();
     }
 
     private String close() {

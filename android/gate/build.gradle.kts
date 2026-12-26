@@ -20,7 +20,7 @@ android {
     buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
     // The hidden parts of Android are only used in Shizuku's process, where they are allowed.
     lint { disable += "BlockedPrivateApi" }
-    sourceSets["main"].java.srcDir("../testgame/shell")  // the USB helper, so both make the same display
+    sourceSets["main"].java.srcDirs("../shell", "../testgame/shell")  // so both make the same display
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

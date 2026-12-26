@@ -3,6 +3,7 @@
     python3 android/testgame/window.py alone             games without MidFrame, for comparison
     python3 android/testgame/window.py on                behind MidFrame, 60 seconds
     python3 android/testgame/window.py on --events       with 5 volume presses and 5 messages as well
+    python3 android/testgame/window.py on --shizuku      MidFrame makes the display and starts the game itself (step 5b)
 
 Passes with 57 generated frames per second on the screen, a screen that stays at 120 Hz, and less than 25 ms of
 added delay. The delay is from the moment the game hands over a picture until it is on the screen, and
@@ -17,6 +18,8 @@ added delay. The delay is from the moment the game hands over a picture until it
 Games without a frame number: the system says when each picture was handed over, when the GPU was done with it and,
 for "alone", when it was on the screen. Which of them arrived in MidFrame is worked out from the times. With the test game,
 which has numbers, the report says how often that is right.
+
+With --shizuku the computer only touches the game, presses the volume button, sends the messages and watches. Shizuku has to run.
 
 Needs the "gamewindow" build of the app and the test game on the phone, and what focus.py needs. Turn off Wi-Fi and
 mobile data and leave the phone alone. The logs are kept in build/behind.
@@ -63,6 +66,7 @@ GAMES["stk"] = ("org.supertuxkart.stk/.SuperTuxKartActivity", 8, "1000 0 " + " "
 # What to tap from the main menu into a race, as shares of the picture, and the seconds to wait after each: single player, the kart,
 # normal race, the track Hacienda, start. A race that is started from the game's command line takes no touches.
 MENU = {"stk": [(0.2875, 0.593, 2.5), (0.897, 0.841, 2.5), (0.104, 0.685, 2.5), (0.36, 0.752, 2.5), (0.835, 0.860, 10)]}
+STK_LOG = "/sdcard/Android/data/org.supertuxkart.stk/files/supertuxkart/home/supertuxkart/config-0.10/stdout.log"
 # The demo reads this file when it starts. Normal is 0.6 of the resolution for the 3D part, glow, and lamps up to 22 m away.
 TPS_FOLDER = "/sdcard/Android/data/com.midframe.tpsdemo/files/Download"
 TPS_FILE = f"{TPS_FOLDER}/phone.cfg"
@@ -135,6 +139,14 @@ def into_the_game(helper, game):
     for x, y, wait in MENU.get(game, []):
         helper.say(f"tap {x} {y}")
         time.sleep(wait)
+    # A question of the game can swallow the taps, and then the menu would be measured. Its log names the shaders of the track.
+    if game == "stk" and "shaders/degraded_ibl" not in shell(f"cat {STK_LOG}", check=False):
+        sys.exit("SuperTuxKart is not racing. Look at its main menu: it may be asking if it can go online.")
+
+
+def picture(name):
+    """What the phone shows, to see later that the right thing was measured."""
+    (OUT / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
 def alone_game(name, args):
@@ -157,6 +169,7 @@ def alone_game(name, args):
         time.sleep(args.seconds)
         helper.say("stop")
         watch.close()
+        picture(f"{name}_end")
     finally:
         shell(f"am force-stop {package}; rm -f {TPS_FILE}")
         helper.close()
@@ -209,6 +222,19 @@ def match(rows, pictures):
     return out
 
 
+def started(game):
+    """Waits until MidFrame's own log says that the game runs."""
+    end = time.time() + 20
+    while time.time() < end:
+        log = shell(f"cat {FILES}/host.csv 2>/dev/null", check=False)
+        if f",started {game}" in log:
+            return
+        if ",stopped" in log:
+            break
+        time.sleep(0.2)
+    sys.exit(f"MidFrame did not start the game:\n{log}")
+
+
 def on(name, args, events):
     build()
     activity, _, touches = GAMES[args.game]
@@ -219,15 +245,21 @@ def on(name, args, events):
     size = tuple(map(int, args.size.split("x")))
     shell(f"am force-stop {package}; am force-stop {WINDOW}; logcat -c")
     shell(f"am start -W --display 0 -n {WINDOW}/com.midframe.app.GameWindowActivity --ei budget {args.budget} --ez generate {str(not args.off).lower()} "
-          f"--ei w {size[0]} --ei h {size[1]} --ez guard {str(not args.noguard).lower()} --ei recover {args.recover}")
-    helper = Helper("keepfocus", OUT / f"{name}.csv", f"{WINDOW}.bridge {args.hz} {args.exact or ''}", size)
+          f"--ei w {size[0]} --ei h {size[1]} --ez guard {str(not args.noguard).lower()} --ei recover {args.recover}{f' --es game {args.game}' if args.shizuku else ''}")
+    if args.shizuku:
+        helper = Helper("of", OUT / f"{name}.csv", size=size)
+    else:
+        helper = Helper("keepfocus", OUT / f"{name}.csv", f"{WINDOW}.bridge {args.hz} {args.exact or ''}", size)
     try:
-        shell(f"am start -W --display {helper.id} {helper.area} -n {activity}")
+        if args.shizuku:
+            started(args.game)
+        else:
+            shell(f"am start -W --display {helper.id} {helper.area} -n {activity}")
         into_the_game(helper, args.game)
         watch = Watch(package, OUT / f"{name}_layer.txt")
         own = Watch(WINDOW, OUT / f"{name}_own.txt", 0.4)  # the system remembers only the last 127 pictures, about a second
         if args.shot:  # before the first touch, so that every setting shows the same view
-            (OUT / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True).stdout)
+            picture(name)
             time.sleep(1)
         if args.front:
             helper.say("front 2400 1080")
@@ -247,6 +279,7 @@ def on(name, args, events):
         helper.say("stop")
         watch.close()
         own.close()
+        picture(f"{name}_end")
         if args.hand:
             keys.terminate()
         helper.say("clear")
@@ -254,7 +287,7 @@ def on(name, args, events):
         (OUT / f"{name}_tps.csv").write_text(shell(f"cat {TPS_FOLDER}/run_window.csv 2>/dev/null; rm -f {TPS_FOLDER}/run_window.csv", check=False))
         (OUT / f"{name}_log.txt").write_text(shell("logcat -d", check=False))
         print("still running at the end:", ", ".join(p for p in (package, WINDOW) if shell(f"pidof {p}", check=False).strip()) or "nothing")
-        for what, path in (("window", f"{FILES}/window.csv"), ("refresh", f"{FILES}/refresh.csv"), ("gpu", f"{FILES}/window_gpu.csv"), ("game", f"{GAME_FILES}/frames.csv"), ("touches", f"{GAME_FILES}/touches.csv")):
+        for what, path in (("window", f"{FILES}/window.csv"), ("refresh", f"{FILES}/refresh.csv"), ("host", f"{FILES}/host.csv"), ("gpu", f"{FILES}/window_gpu.csv"), ("game", f"{GAME_FILES}/frames.csv"), ("touches", f"{GAME_FILES}/touches.csv")):
             (OUT / f"{name}_{what}.csv").write_text(shell(f"cat {path} 2>/dev/null", check=False))
     finally:
         shell(f"am force-stop {package}; am force-stop {WINDOW}")
@@ -391,6 +424,7 @@ if __name__ == "__main__":
     ap.add_argument("--seconds", type=int, default=60)
     ap.add_argument("--budget", type=int, default=21, help="ms from the arrival of a picture to its generated frame")
     ap.add_argument("--hz", type=int, default=0, help="rate of the virtual display, 0 for the screen's")
+    ap.add_argument("--shizuku", action="store_true", help="MidFrame starts the game with the help of Shizuku, not this computer")
     ap.add_argument("--off", action="store_true", help="without generated frames")
     ap.add_argument("--same", action="store_true", help="only for \"alone\" with the test game: measured like any other game")
     ap.add_argument("--quiet", action="store_true", help="without swipes")

@@ -5,13 +5,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.AttributionSource;
 import android.content.Context;
-import android.content.ContextWrapper;
-import android.content.pm.ApplicationInfo;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Icon;
-import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
-import android.hardware.display.VirtualDisplayConfig;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Binder;
@@ -24,10 +20,8 @@ import android.os.Parcel;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.InputDevice;
-import android.view.InputEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
-import android.view.SurfaceControl;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -38,14 +32,14 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 
 /**
- * A test tool. behind.py runs it on the phone with the rights of the USB shell. The gate app for Shizuku, android/gate, uses
- * its parts for the display, the touches and the focus. No other app has it.
+ * A test tool. focus.py runs it on the phone with the rights of the USB shell. No app has it, apart from the gate app of step 5a.
  * It makes a virtual display, counts the pictures that arrive there, and touches the game on it.
  *
  *   Behind <width> <height> <dpi> <keepfocus|plain> [bridge] [Hz, 0 for the screen's] [Hz of the game]
+ *   Behind <width> <height> <dpi> of      makes no display, waits for the one that MidFrame makes with Shizuku. Only touches it and watches.
  *
  * With the name of the app's bridge the game draws straight into the app, and the app counts the pictures.
- * With a rate the virtual display runs at that rate and not at the screen's. With a rate for the game, see [area].
+ * With a rate the virtual display runs at that rate and not at the screen's. With a rate for the game, see Host.area.
  *
  * Commands on standard input, one per line: swipes <every ms> <refocus 0|1> [path ...], stop, volume, notify,
  * front <screen width> <height>: swipes and taps go to the phone's own screen from now on, tap <x> <y>,
@@ -56,7 +50,7 @@ import java.nio.ByteBuffer;
  * Everything it sees goes to standard output as "what,time in ns,...", in the clock of the game's log.
  */
 public class Behind {
-    static final String SHELL = "com.android.shell", CHANNEL = "midframe_test";
+    static final String CHANNEL = "midframe_test";
     static final PrintStream out = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false);
 
     static synchronized void log(String what, Object... more) {
@@ -64,104 +58,6 @@ public class Behind {
         for (Object o : more) line.append(',').append(o);
         out.println(line);
         if (!what.equals("picture") && !what.equals("finger") && !what.equals("sent")) out.flush();
-    }
-
-    /** The shell has no app of its own, so the parts of a Context that the system checks are filled in here. */
-    public static Context context() throws Exception {
-        Class<?> type = Class.forName("android.app.ActivityThread");
-        Object thread = type.getDeclaredMethod("currentActivityThread").invoke(null);
-        if (thread == null) {  // Shizuku has made one already
-            Looper.prepareMainLooper();
-            Constructor<?> make = type.getDeclaredConstructor();
-            make.setAccessible(true);
-            thread = make.newInstance();
-            Field current = type.getDeclaredField("sCurrentActivityThread");
-            current.setAccessible(true);
-            current.set(null, thread);
-            Field system = type.getDeclaredField("mSystemThread");
-            system.setAccessible(true);
-            system.setBoolean(thread, true);
-        }
-        Context base = (Context) type.getDeclaredMethod("getSystemContext").invoke(thread);
-        ApplicationInfo info = base.getPackageManager().getApplicationInfo(SHELL, 0);
-        return new ContextWrapper(base) {
-            @Override public String getPackageName() { return SHELL; }
-            @Override public String getOpPackageName() { return SHELL; }
-            @Override public AttributionSource getAttributionSource() { return new AttributionSource.Builder(2000).setPackageName(SHELL).build(); }
-            @Override public ApplicationInfo getApplicationInfo() { return info; }
-            @Override public Context getApplicationContext() { return this; }
-            @Override public int getDeviceId() { return 0; }
-        };
-    }
-
-    /**
-     * A place for the game on its display, held at exactly [hz]. The system allows a game fewer finished pictures in its queue at 60 Hz than
-     * at 120, and it goes by the phone's screen unless the game's layers say something else. That makes the queue shorter, also
-     * for games without a frame limiter. Only this display is touched, and the place goes away with this program.
-     */
-    static Object organizer;
-    public static int area(int display, float hz) throws Exception {
-        Class<?> type = Class.forName("android.window.DisplayAreaOrganizer");
-        organizer = type.getConstructor(java.util.concurrent.Executor.class).newInstance((java.util.concurrent.Executor) Runnable::run);
-        // Right under the display's root: below the normal place for apps the game would take the focus again, and the screen would drop to 60 Hz.
-        Object made = type.getMethod("createTaskDisplayArea", int.class, int.class, String.class).invoke(organizer, display, type.getField("FEATURE_ROOT").getInt(null), "midframe");
-        Object info = made.getClass().getMethod("getDisplayAreaInfo").invoke(made);
-        SurfaceControl leash = (SurfaceControl) made.getClass().getMethod("getLeash").invoke(made);
-        Field exact = Surface.class.getDeclaredField("FRAME_RATE_COMPATIBILITY_EXACT"), children = SurfaceControl.class.getDeclaredField("FRAME_RATE_SELECTION_STRATEGY_OVERRIDE_CHILDREN");
-        exact.setAccessible(true);
-        children.setAccessible(true);
-        try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
-            t.setFrameRate(leash, hz, exact.getInt(null), Surface.CHANGE_FRAME_RATE_ALWAYS);
-            SurfaceControl.Transaction.class.getMethod("setFrameRateSelectionStrategy", SurfaceControl.class, int.class).invoke(t, leash, children.getInt(null));
-            t.apply();
-        }
-        int feature = info.getClass().getField("featureId").getInt(info);
-        log("area", feature, hz);
-        return feature;
-    }
-
-    static int flag(String name) throws Exception {
-        Field f = DisplayManager.class.getDeclaredField("VIRTUAL_DISPLAY_FLAG_" + name);
-        f.setAccessible(true);
-        return f.getInt(null);
-    }
-
-    /** The same flags as scrcpy, and the one more that keeps the focus where it is. */
-    public static int flags(boolean keepFocus) throws Exception {
-        int flags = 0;
-        for (String f : new String[]{"PUBLIC", "PRESENTATION", "OWN_CONTENT_ONLY", "SUPPORTS_TOUCH", "ROTATES_WITH_CONTENT", "DESTROY_CONTENT_ON_REMOVAL",
-                "TRUSTED", "OWN_DISPLAY_GROUP", "ALWAYS_UNLOCKED", "TOUCH_FEEDBACK_DISABLED", "OWN_FOCUS", "DEVICE_DISPLAY_GROUP"}) flags |= flag(f);
-        return keepFocus ? flags | flag("STEAL_TOP_FOCUS_DISABLED") : flags;
-    }
-
-    /** The virtual display. [hz] 0: at the rate of the phone's screen. */
-    public static VirtualDisplay display(Context context, Surface surface, int w, int h, int dpi, int flags, float hz) throws Exception {
-        Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
-        make.setAccessible(true);
-        VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder("midframe-test", w, h, dpi).setSurface(surface).setFlags(flags);
-        if (hz > 0) config.setRequestedRefreshRate(hz);
-        VirtualDisplay display = make.newInstance(context).createVirtualDisplay(config.build());
-        id = display.getDisplay().getDisplayId();
-        return display;
-    }
-
-    /** What the touches and the focus need. */
-    public static void connect() throws Exception {
-        taskManager = Class.forName("android.app.ActivityTaskManager").getDeclaredMethod("getService").invoke(null);
-        focusTopTask = taskManager.getClass().getMethod("focusTopTask", int.class);
-        focused = taskManager.getClass().getMethod("getFocusedRootTaskInfo");
-        input = Class.forName("android.hardware.input.InputManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
-        inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
-        setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
-    }
-
-    /** Gives the focus to the app on the phone's own screen. */
-    public static void focusFront() throws Exception { focusTopTask.invoke(taskManager, 0); }
-
-    /** "display,app" of the task with the focus. */
-    public static String focus() throws Exception {
-        Object task = focused.invoke(taskManager);
-        return task == null ? "none" : field(task, "displayId") + "," + String.valueOf(field(task, "topActivity")).replaceAll("ComponentInfo\\{|\\}", "");
     }
 
     /** The frame number that the test game draws as 32 blocks, or -1. See frame_code.h. */
@@ -218,38 +114,21 @@ public class Behind {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
             try {
                 if (code == IBinder.FIRST_CALL_TRANSACTION + 1) {  // MidFrame wants to be the app in front again
-                    focusFront();
+                    Host.focusFront();
                     log("refocus");
                     return true;
                 }
                 if (code != IBinder.FIRST_CALL_TRANSACTION) return false;
-                long down = data.readLong(), at = data.readLong();
-                int action = data.readInt(), n = data.readInt();
-                MotionEvent.PointerProperties[] who = new MotionEvent.PointerProperties[n];
-                MotionEvent.PointerCoords[] where = new MotionEvent.PointerCoords[n];
-                for (int i = 0; i < n; i++) {
-                    who[i] = new MotionEvent.PointerProperties();
-                    who[i].id = data.readInt();
-                    who[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
-                    where[i] = new MotionEvent.PointerCoords();
-                    where[i].x = data.readFloat() * w;
-                    where[i].y = data.readFloat() * h;
-                    where[i].pressure = data.readFloat();
-                    where[i].size = 1;
-                }
-                if (id > 0) send(MotionEvent.obtain(down, at, action, n, who, where, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0), id, 0);
+                MotionEvent e = Host.finger(data, w, h);
+                int action = e.getAction(), n = e.getPointerCount();
+                long at = e.getEventTime();
+                if (id > 0) Host.send(e, id, 0);
                 log("finger", action & 0xFF, n, SystemClock.uptimeMillis() - at);
             } catch (Exception e) {
                 log("error", "finger", e, e.getCause());
             }
             return true;
         }
-    }
-
-    static void send(MotionEvent e, int display, int mode) throws Exception {
-        setDisplay.invoke(e, display);
-        inject.invoke(input, e, mode);
-        e.recycle();
     }
 
     /** One finger or two. On the phone's own screen they go to the app in front and from there to the game, like a real hand's. */
@@ -274,7 +153,7 @@ public class Behind {
             else if (second && step == 15) action = MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
             long at = SystemClock.uptimeMillis();
             log("sent", at, action & 0xFF, n, where[0].x / w, where[0].y / h, n > 1 ? where[1].x / w : -1, n > 1 ? where[1].y / h : -1);
-            send(MotionEvent.obtain(down, at, action, n, who, where, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0), display, 0);
+            Host.send(MotionEvent.obtain(down, at, action, n, who, where, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0), display, 0);
             Thread.sleep(8);
         }
     }
@@ -284,7 +163,7 @@ public class Behind {
         Object activities = Class.forName("android.app.ActivityManager").getDeclaredMethod("getService").invoke(null);
         Method get = activities.getClass().getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class);
         IBinder token = new Binder();
-        Object provider = field(get.invoke(activities, bridge, 0, token, "midframe"), "provider");
+        Object provider = Host.field(get.invoke(activities, bridge, 0, token, "midframe"), "provider");
         Method call = provider.getClass().getMethod("call", AttributionSource.class, String.class, String.class, String.class, Bundle.class);
         Bundle ours = new Bundle();
         ours.putBinder("touches", touches);
@@ -295,9 +174,7 @@ public class Behind {
         return surface;
     }
 
-    static Object taskManager, input;
-    static Method focusTopTask, focused, inject, setDisplay;
-    static volatile int id;
+    public static volatile int id;  // the display that is touched
     static volatile int every = 0;
     static volatile boolean refocus;
     static volatile int[] front;  // width and height of the phone's own screen, if the swipes go there
@@ -306,9 +183,7 @@ public class Behind {
     static void touch(int action, long down, float x, float y) throws Exception {
         MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 1f, 1f, 0, 1f, 1f, 0, 0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        setDisplay.invoke(e, front != null ? 0 : id);
-        inject.invoke(input, e, 2);  // 2: wait until the game has handled it
-        e.recycle();
+        Host.send(e, front != null ? 0 : id, 2);
     }
 
     public static void swipe(int w, int h, float[] p) throws Exception {
@@ -322,8 +197,21 @@ public class Behind {
         touch(MotionEvent.ACTION_UP, down, w * p[2], h * p[3]);
         log("swipe");
         if (refocus) {
-            focusFront();
+            Host.focusFront();
             log("refocus");
+        }
+    }
+
+    /** The number of the display that MidFrame made with Shizuku. */
+    static int find() throws Exception {
+        Object displays = Class.forName("android.hardware.display.DisplayManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
+        Method info = displays.getClass().getDeclaredMethod("getDisplayInfo", int.class), all = displays.getClass().getDeclaredMethod("getDisplayIds", boolean.class);
+        while (true) {
+            for (int d : (int[]) all.invoke(displays, true)) {
+                Object i = info.invoke(displays, d);
+                if (i != null && Host.NAME.equals(Host.field(i, "name"))) return d;
+            }
+            Thread.sleep(20);
         }
     }
 
@@ -334,11 +222,11 @@ public class Behind {
             Object displays = Class.forName("android.hardware.display.DisplayManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
             Method info = displays.getClass().getDeclaredMethod("getDisplayInfo", int.class);
             while (true) {
-                String focus = focus();
+                String focus = Host.focus();
                 if (!focus.equals(lastFocus)) log("focus", lastFocus = focus);
                 Object d = info.invoke(displays, 0);
-                int now = (int) field(d, "modeId");
-                for (Display.Mode m : (Display.Mode[]) field(d, "supportedModes")) {
+                int now = (int) Host.field(d, "modeId");
+                for (Display.Mode m : (Display.Mode[]) Host.field(d, "supportedModes")) {
                     if (m.getModeId() != now) continue;
                     String mode = Math.round(m.getRefreshRate()) + "";
                     if (!mode.equals(lastMode)) log("screen", lastMode = mode);
@@ -350,33 +238,30 @@ public class Behind {
         }
     }
 
-    static Object field(Object o, String name) throws Exception {
-        Field f = null;
-        for (Class<?> c = o.getClass(); f == null; c = c.getSuperclass()) {
-            try { f = c.getDeclaredField(name); } catch (NoSuchFieldException e) { if (c == Object.class) throw e; }
-        }
-        f.setAccessible(true);
-        return f.get(o);
-    }
-
     public static void main(String[] args) throws Exception {
         int w = Integer.parseInt(args[0]), h = Integer.parseInt(args[1]);
-        Context context = context();
-        connect();
+        Context context = Host.context();
+        Host.connect();
 
-        Surface surface = args.length > 4 ? surfaceOf(args[4], context, new Fingers(w, h)) : counter(w, h);
-
-        int flags = flags(args[3].equals("keepfocus"));
-        VirtualDisplay display = display(context, surface, w, h, Integer.parseInt(args[2]), flags, args.length > 5 ? Float.parseFloat(args[5]) : 0);
-        if (args.length > 6) {
-            Thread.sleep(300);  // until the window system knows the display
-            try {
-                area(id, Float.parseFloat(args[6]));
-            } catch (Exception e) {
-                log("error", "area", e, e.getCause());
+        VirtualDisplay display = null;
+        if (args[3].equals("of")) {
+            id = find();
+            log("display", id, "of", args[2]);
+        } else {
+            Surface surface = args.length > 4 ? surfaceOf(args[4], context, new Fingers(w, h)) : counter(w, h);
+            int flags = Host.flags(args[3].equals("keepfocus"));
+            display = Host.display(context, surface, w, h, Integer.parseInt(args[2]), flags, args.length > 5 ? Float.parseFloat(args[5]) : 0);
+            id = display.getDisplay().getDisplayId();
+            if (args.length > 6) {
+                Thread.sleep(300);  // until the window system knows the display
+                try {
+                    log("area", Host.area(id, Float.parseFloat(args[6])), args[6]);
+                } catch (Exception e) {
+                    log("error", "area", e, e.getCause());
+                }
             }
+            log("display", id, "0x" + Integer.toHexString(flags), Math.round(display.getDisplay().getRefreshRate()));
         }
-        log("display", id, "0x" + Integer.toHexString(flags), Math.round(display.getDisplay().getRefreshRate()));
 
         Constructor<?> notes = null;
         for (Constructor<?> c : NotificationManager.class.getDeclaredConstructors()) if (notes == null || c.getParameterCount() < notes.getParameterCount()) notes = c;
@@ -460,7 +345,7 @@ public class Behind {
                 for (StackTraceElement at : e.getStackTrace()) log("at", at);
             }
         }
-        display.release();
+        if (display != null) display.release();
         out.flush();
         System.exit(0);
     }

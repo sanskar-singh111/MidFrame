@@ -28,6 +28,7 @@ class GameWindow(
     private val w: Int,
     private val h: Int,
     private val recover: Int,
+    private val use: (Surface?) -> Unit,  // gets the surface for the game's pictures, and null before that goes away
 ) : Thread("game window") {
     private companion object {
         const val OPEN = -2L  // what the system says as long as it does not know the time
@@ -71,6 +72,7 @@ class GameWindow(
         val gpu = PrintWriter(File(folder, "window_gpu.csv").bufferedWriter())
         val gl = Native.create(context.assets)
         var input: SurfaceTexture? = null
+        var game: Surface? = null
         try {
             check(Native.setWindow(gl, window) && Native.setup(gl, w, h, 2, false, false) && LiveNative.setupLive(gl, false)) { Native.error(gl) }
             input = SurfaceTexture(Native.videoTexture(gl))
@@ -85,13 +87,13 @@ class GameWindow(
                     handler.postDelayed(this, 4)
                 }
             })
-            Bridge.surface = Surface(input)
+            game = Surface(input).also(use)
             if (!stopped) Looper.loop()
         } catch (e: Exception) {
             context.note("game window failed: $e")
         } finally {
-            Bridge.surface?.release()
-            Bridge.surface = null
+            use(null)
+            game?.release()
             input?.release()
             Native.destroy(gl)
             log.close()

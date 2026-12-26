@@ -32,13 +32,13 @@ GATE = [(3 + 6 * i, "volume" if i % 2 == 0 else "notify") for i in range(10)]
 def build():
     out = OUT / "shell"
     out.mkdir(parents=True, exist_ok=True)
-    source, jar = ROOT / "android/testgame/shell/Behind.java", out / "behind.jar"
-    if not jar.exists() or jar.stat().st_mtime < source.stat().st_mtime:
+    sources, jar = [ROOT / "android/testgame/shell/Behind.java", ROOT / "android/shell/Host.java"], out / "behind.jar"
+    if not jar.exists() or jar.stat().st_mtime < max(s.stat().st_mtime for s in sources):
         for old in out.rglob("*.class"):
             old.unlink()
         bin_ = f"{os.environ['JAVA_HOME']}/bin"
         subprocess.run([f"{bin_}/javac", "-nowarn", "-source", "17", "-target", "17", "-cp", f"{SDK}/platforms/android-36/android.jar",
-                        "-d", str(out), str(source)], check=True, stderr=subprocess.DEVNULL)
+                        "-d", str(out), *map(str, sources)], check=True, stderr=subprocess.DEVNULL)
         subprocess.run([f"{SDK}/build-tools/36.0.0/d8", "--min-api", "34", "--output", str(jar), *map(str, out.rglob("*.class"))],
                        check=True, env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"})
     subprocess.run([ADB, "push", str(jar), JAR], check=True, capture_output=True)
@@ -57,7 +57,7 @@ class Helper:
             sys.exit("the helper made no virtual display:\n" + Path(log).read_text()[:2000])
 
     def read(self, log):
-        with open(log, "w") as f:
+        with open(log, "w", buffering=1) as f:
             for line in self.process.stdout:
                 f.write(line)
                 if line.startswith("area,"):

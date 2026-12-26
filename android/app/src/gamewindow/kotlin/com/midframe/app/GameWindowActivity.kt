@@ -11,7 +11,8 @@ import android.view.WindowManager
 
 /**
  * Shows a game that runs on a virtual display behind this activity, with generated frames in between.
- * Draws straight into its own window, like [PlayerActivity]. For test scripts: "generate", "guard", "w" and "h"
+ * Draws straight into its own window, like [PlayerActivity]. With "game", a name of [GameService.GAMES], it starts that game itself with the
+ * help of Shizuku. Without it a computer does that over USB, through [Bridge]. For test scripts: "generate", "guard", "w" and "h"
  * of the game and the engine, and "budget", the time in ms from a picture's arrival until its generated
  * frame is planned for the screen.
  */
@@ -19,6 +20,7 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
     private var vsync: Vsync? = null
     private var game: GameWindow? = null
     private var guard: RefreshGuard? = null
+    private var host: GameHost? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -30,6 +32,16 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
         window.takeSurface(this)
         window.decorView  // creates it, the next line needs it
         if (Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(WindowInsets.Type.systemBars())
+        intent.getStringExtra("game")?.let { host = GameHost(this, it, w, h) }
+    }
+
+    private val w get() = intent.getIntExtra("w", 1600)
+    private val h get() = intent.getIntExtra("h", 720)
+
+    override fun onDestroy() {
+        super.onDestroy()
+        host?.close()
+        host = null
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
@@ -53,7 +65,7 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
         val v = Vsync().also { vsync = it }
         guard = RefreshGuard(this, holder.surface, intent.getBooleanExtra("guard", true))
         game = GameWindow(this, holder.surface, v, intent.getBooleanExtra("generate", true), intent.getIntExtra("budget", 21),
-            intent.getIntExtra("w", 1600), intent.getIntExtra("h", 720), intent.getIntExtra("recover", 15)).apply { start() }
+            this.w, this.h, intent.getIntExtra("recover", 15), host?.let { it::use } ?: { Bridge.surface = it }).apply { start() }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {

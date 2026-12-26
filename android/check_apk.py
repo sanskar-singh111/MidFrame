@@ -53,7 +53,7 @@ found = {
     "code: screen capture": b"Landroid/media/projection/" in dex,
     "code: overlay window": b"MidFrame overlay" in dex,
     "code: live test classes": re.search(rb"Lcom/midframe/app/(Live|Overlay|Picture|AllowList|FrontApp)", dex) is not None,
-    "code: game window classes": re.search(rb"Lcom/midframe/app/(GameWindow|Bridge|Touches|RefreshGuard)", dex) is not None,
+    "code: game window classes": re.search(rb"Lcom/midframe/(app/(Game(Window|Host|Service)|Bridge|Touches|RefreshGuard)|shell/)", dex) is not None,
     "code: Shizuku": b"Lrikka/shizuku/" in dex or "rikka.shizuku" in manifest,
     "native: live test functions": re.search(rb"setupLive|readCode|takeCodes|LiveNative", native) is not None,
 }
