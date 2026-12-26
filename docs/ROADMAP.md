@@ -120,7 +120,7 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
-## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, a test over USB)
+## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, the gate of step 5 passed, still a test)
 - Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
@@ -145,8 +145,9 @@ The plan was:
 - Stuck at 60 Hz, solved: MidFrame notices it and takes the focus back, 0.24 s after a forced drop. 0 of 100 starts were bad. Why it
   happens is still not known.
 - Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are not seen as a cut (branch `scene-cut`).
-- Step 5, planned in GAME_WINDOW.md: without a computer. The helper needs the rights of the USB shell, Shizuku can give them to an app. First a
-  small gate: does Shizuku start on this phone, and can it make the same display? A separate build, only for a fixed list of offline games.
+- Step 5, without a computer. The gate passed: Shizuku 13.6 starts on the phone alone through wireless debugging, survives 11.5 minutes locked with Wi-Fi off, and its
+  process makes the same display, holds the game at 60 Hz (59.58 pictures per second) and passes on a swipe. Next would be 5b, moving the helper into the app. A separate
+  build, only for a fixed list of offline games. A risk stays: Google may block debugging from a phone to itself.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,

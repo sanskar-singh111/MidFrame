@@ -16,7 +16,7 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 | A game from the Play Store | **SuperTuxKart: 59.25 generated frames per second**, 23.7 ms later than the game alone. 59.41 over 10 minutes, no GPU hang |
 | The delay in the game's own queue | **Goal of 25 ms met with a frame limiter**, 23.7 ms. **Missed without one**: 25.7 ms, it was 51.1 |
 | The screen gets stuck at 60 Hz | **MidFrame gets it back**, 0.24 s after a forced drop. 0 bad starts of 100 |
-| 5. Without a computer | not started, [the plan](#step-5-the-plan-nothing-is-built-yet) |
+| 5. Without a computer | **The gate passed**: Shizuku starts on the phone alone and makes the same display. [The rest is a plan](#step-5-without-a-computer) |
 
 Steps 1 to 4 below were measured with a virtual display of 60 Hz and 20 ms of time per picture. That has changed since, see
 [The delay](#the-delay).
@@ -317,33 +317,43 @@ In 1 of 29 earlier starts the screen fell to 60 Hz 0.6 s after the start and sta
 - Nearly every start is below 120 Hz for its first 0.1 to 0.2 seconds, while the phone still switches.
 - Why the old start went wrong is still not known. The focus had stayed with MidFrame in that run.
 
-## Step 5: the plan, nothing is built yet
+## Step 5: without a computer
 
 Today a computer has to start the helper over USB. [Shizuku](https://github.com/RikkaApps/Shizuku) is a free app that can give
 another app the rights of the USB shell, if the owner of the phone agrees. MidFrame could then start its helper by itself.
 
 What is known from Shizuku's own pages:
 
-- The newest version, 13.6.0 from May 2025, names Android 16 QPR1 as supported. Whether it works on this phone is not known. Its manual warns
-  that many makers change Android in ways that stop it.
 - It can be started with one command over USB, or without a computer through Android's wireless debugging. After every restart of the phone
   it has to be started again. On Android 13 and newer it can do that by itself in a trusted Wi-Fi.
 - An app can run its own class in a separate process with the rights of the shell ("UserService"). That is what the helper is today.
 - **A risk nobody here can remove:** in July 2026 Google was [discussing](https://www.androidauthority.com/google-android-on-device-adb-changes-discussion-3691371/)
   to block debugging connections from a phone to itself. That would end the start without a computer. Nothing was decided then.
 
-**5a. The gate, small.** A test app with one button and no engine. It asks Shizuku for permission, starts the class in Shizuku's process and
-prints one line for each question. Every line has to be yes:
+### 5a. The gate: passed
 
-| Question | How it is checked |
-|---|---|
-| Does Shizuku start on this phone, by USB command and by wireless debugging? | its own app says so, and the class reports user 2000, the shell |
-| Does it keep running? | asked again after the cable is pulled, Wi-Fi is off, the screen was locked, and 10 minutes have passed |
-| Can it make the same display? | the flags read back from the system are the ones the USB helper gets, `0x1fdcb` with STEAL_TOP_FOCUS_DISABLED |
-| Can it make the place held at 60 Hz, and start the test game in it? | the game's pictures arrive, at least 57 different ones per second for 60 seconds |
-| Can it pass on a touch and give the focus back? | the test game logs the swipe, the focus is MidFrame's again |
+A test app with one button and no engine, `android/gate`. It asks Shizuku for permission, starts a class in Shizuku's process and prints one line for each
+question. The class uses the same code as the USB helper. Shizuku 13.6.0.r1086 from the Play Store, security patch of July 2026. Only the test app was allowed in it.
 
-If one is no, step 5 ends there as a no-go, and the game window stays a test over USB.
+| Question | Started by USB command | **Started by wireless debugging, without a computer** |
+|---|---|---|
+| Does Shizuku start, and is our class user 2000, the shell? | **Yes** | **Yes** |
+| Does it keep running without the cable, with Wi-Fi off and the phone locked? | **Yes**, locked for 7.5 minutes | **Yes**, locked for 11.5 minutes |
+| Can it make the same display? | **Yes**, the system lists `0x1fdcb` | **Yes**, the same |
+| Can it hold the game at 60 Hz and start the test game there? Goal: 57 different pictures per second for 60 s | **Yes**, 59.58, slowest second 58 | **Yes**, 59.58, slowest second 57 |
+| Does a swipe arrive, and is the focus the test app's again? | **Yes** | **Yes** |
+
+The last three lines are from the run after the lock, on battery and with Wi-Fi still off. With the cable in it was 59.59 and 59.61.
+
+- "Keeps running" means that both processes, Shizuku's and ours, were the same ones before and after. Our class wrote down every 10 seconds if the cable was in, if Wi-Fi was
+  on and if the phone was awake.
+- **One run said no, and it was not Shizuku.** In the first run after the wireless start the phone was locked after about 10 seconds. Android then sends the app and the game to sleep,
+  7.6 pictures per second were left, and no swipe arrived. Undisturbed, the same run was all yes. Locked on purpose, it stopped at the same point.
+- **Wi-Fi is needed only for the start.** Switching it off also switches wireless debugging off, and Shizuku stayed.
+- Pairing is needed once: a code of six digits, typed into a notification of Shizuku, which needs the permission for notifications.
+- **Shizuku changes the phone without asking.** When it starts it gives itself the permission to change secure settings, and it switches off the time after which Android forgets
+  computers that were allowed to debug (`adb_allowed_connection_time`, from 7 days to never). Stopping it does not undo either. Both were put back by hand.
+- Not tested: a start after the phone was restarted, switching off USB debugging while Shizuku runs, and more than 11.5 minutes.
 
 **5b. The helper moves into the app.** The display, the place at 60 Hz, the touches and the focus go from `Behind.java` into that class. MidFrame hands over its surface directly, so the
 way through the provider, which only the USB shell may use today, is no longer needed. The class ends when MidFrame ends, as the helper does today when the
@@ -358,7 +368,8 @@ Fixed limits, from the start:
 - A separate build. The normal app keeps asking for no permissions and gets none of this code. `check_apk.py` checks that.
 - A fixed list of offline games, written into the app. Nothing else can be started, no online games.
 - The class accepts calls only from MidFrame itself, and can do only what the table above lists.
-- Shizuku gives every app that the owner allows the rights of the shell. So after each test it is stopped and removed, and wireless debugging is off again.
+- Shizuku gives every app that the owner allows the rights of the shell. So after each test it is stopped, the test app is removed, the two changes above are undone, and
+  wireless debugging is off again. MidFrame has to tell its users about those two changes.
 
 ## Real games, offline
 
@@ -433,3 +444,12 @@ python3 android/testgame/starts.py starts 100
 ```
 
 Turn off Wi-Fi and mobile data first, and leave the phone alone.
+
+The gate of step 5 needs Shizuku on the phone, started, and the test game. Then press its one button and do not lock the phone for 70 seconds:
+
+```
+cd android && ./gradlew :gate:assembleRelease && cd ..
+adb install -r android/gate/build/outputs/apk/release/gate-release.apk
+adb shell cat /sdcard/Android/data/com.midframe.gate/files/gate.txt      the answers
+adb shell cat /sdcard/Android/data/com.midframe.gate/files/beat.csv      what the phone was like in between
+```
