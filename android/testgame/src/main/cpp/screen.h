@@ -24,14 +24,13 @@ class Screen {
 public:
     // The surface must be current. The program draws a texture over the whole window, its
     // uRect is set already.
-    void open(EGLDisplay display, EGLSurface surface, int w, int h, GLuint program, float cutFraction, StallLog* stalls) {
+    void open(EGLDisplay display, EGLSurface surface, int w, int h, GLuint program, StallLog* stalls) {
         stalls_ = stalls;
         display_ = display;
         surface_ = surface;
         w_ = w;
         h_ = h;
         program_ = program;
-        cutFraction_ = cutFraction;
         const char* extensions = eglQueryString(display_, EGL_EXTENSIONS);
         if (extensions && strstr(extensions, "EGL_ANDROID_get_frame_timestamps") &&
             eglSurfaceAttrib(display_, surface_, EGL_TIMESTAMPS_ANDROID, EGL_TRUE)) {
@@ -100,6 +99,7 @@ public:
     }
 
     static constexpr size_t kMostWaiting = 48;
+    static constexpr GLsizeiptr kCountsSize = 16;  // lost blocks, all blocks, moved blocks, the share that makes a cut
 
 private:
     struct Sent { Picture picture; EGLuint64KHR id; };
@@ -110,8 +110,10 @@ private:
         bool cut = false;
         if (!counts) return cut;
         glBindBuffer(GL_COPY_READ_BUFFER, counts);
-        if (auto* p = static_cast<const GLuint*>(glMapBufferRange(GL_COPY_READ_BUFFER, 0, 8, GL_MAP_READ_BIT))) {
-            cut = float(p[0]) > cutFraction_ * float(p[1] > 1 ? p[1] : 1);
+        if (auto* p = static_cast<const GLuint*>(glMapBufferRange(GL_COPY_READ_BUFFER, 0, kCountsSize, GL_MAP_READ_BIT))) {
+            float limit;
+            memcpy(&limit, p + 3, sizeof limit);
+            cut = float(p[0]) > limit * float(p[1] > 1 ? p[1] : 1);
             glUnmapBuffer(GL_COPY_READ_BUFFER);
         }
         return cut;
@@ -121,7 +123,6 @@ private:
     EGLSurface surface_ = EGL_NO_SURFACE;
     int w_ = 0, h_ = 0;
     GLuint program_ = 0;
-    float cutFraction_ = 0;
     PFNEGLGETNEXTFRAMEIDANDROIDPROC nextFrameId_ = nullptr;
     PFNEGLGETFRAMETIMESTAMPSANDROIDPROC frameTimes_ = nullptr;
     std::deque<Sent> sent_;

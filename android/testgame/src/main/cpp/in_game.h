@@ -60,12 +60,11 @@ public:
         glGenBuffers(kCounts, counts_);
         for (GLuint b : counts_) {
             glBindBuffer(GL_COPY_WRITE_BUFFER, b);
-            glBufferData(GL_COPY_WRITE_BUFFER, 8, nullptr, GL_STREAM_READ);
+            glBufferData(GL_COPY_WRITE_BUFFER, Screen::kCountsSize, nullptr, GL_STREAM_READ);
         }
         timer_.init();
         return true;
     }
-    float cutFraction() const { return engine_.config().cutFraction; }
     // While the context is still there. Writes down what is still open.
     void close(FILE* log) {
         swapWaiting();
@@ -166,7 +165,7 @@ private:
         const GLuint to = counts_[nextCounts_++ % kCounts];
         glBindBuffer(GL_COPY_READ_BUFFER, GLuint(from));
         glBindBuffer(GL_COPY_WRITE_BUFFER, to);
-        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, 8);
+        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, Screen::kCountsSize);
         return to;
     }
 
