@@ -40,9 +40,10 @@ struct Config {
     float cutFractionChanged = 0.15f;
     float cutChange = 0.35f, cutChangeFull = 0.6f;
     // The limit is at most this if the pair before had almost no such blocks: at most 0.007
-    // in 55 camera jumps of a racing game, at least 0.012 in turns that reach the 0.20. On
-    // the recordings of four games both add no false cut, but one pair comes close with 0.19.
-    float cutFractionCalm = 0.20f, cutCalm = 0.008f;
+    // in 55 camera jumps of a racing game, at least 0.011 in turns that come near the limit.
+    // The highest normal pair after a calm one has 0.187 to 0.203. The same pair can differ
+    // by 0.022 from one computer to another and with the start of the run.
+    float cutFractionCalm = 0.23f, cutCalm = 0.008f;
     bool hudLock = true;
     // Copy every pushed frame. Turn off to save a pass, but then a pushed texture
     // must stay unchanged until the next frame has been pushed and the frame
