@@ -1,3 +1,5 @@
+package com.midframe.shell;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -36,7 +38,8 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 
 /**
- * A test tool, not part of any app. behind.py runs it on the phone with the rights of the USB shell.
+ * A test tool. behind.py runs it on the phone with the rights of the USB shell. The gate app for Shizuku, android/gate, uses
+ * its parts for the display, the touches and the focus. No other app has it.
  * It makes a virtual display, counts the pictures that arrive there, and touches the game on it.
  *
  *   Behind <width> <height> <dpi> <keepfocus|plain> [bridge] [Hz, 0 for the screen's] [Hz of the game]
@@ -64,18 +67,21 @@ public class Behind {
     }
 
     /** The shell has no app of its own, so the parts of a Context that the system checks are filled in here. */
-    static Context context() throws Exception {
-        Looper.prepareMainLooper();
+    public static Context context() throws Exception {
         Class<?> type = Class.forName("android.app.ActivityThread");
-        Constructor<?> make = type.getDeclaredConstructor();
-        make.setAccessible(true);
-        Object thread = make.newInstance();
-        Field current = type.getDeclaredField("sCurrentActivityThread");
-        current.setAccessible(true);
-        current.set(null, thread);
-        Field system = type.getDeclaredField("mSystemThread");
-        system.setAccessible(true);
-        system.setBoolean(thread, true);
+        Object thread = type.getDeclaredMethod("currentActivityThread").invoke(null);
+        if (thread == null) {  // Shizuku has made one already
+            Looper.prepareMainLooper();
+            Constructor<?> make = type.getDeclaredConstructor();
+            make.setAccessible(true);
+            thread = make.newInstance();
+            Field current = type.getDeclaredField("sCurrentActivityThread");
+            current.setAccessible(true);
+            current.set(null, thread);
+            Field system = type.getDeclaredField("mSystemThread");
+            system.setAccessible(true);
+            system.setBoolean(thread, true);
+        }
         Context base = (Context) type.getDeclaredMethod("getSystemContext").invoke(thread);
         ApplicationInfo info = base.getPackageManager().getApplicationInfo(SHELL, 0);
         return new ContextWrapper(base) {
@@ -94,7 +100,7 @@ public class Behind {
      * for games without a frame limiter. Only this display is touched, and the place goes away with this program.
      */
     static Object organizer;
-    static void area(int display, float hz) throws Exception {
+    public static int area(int display, float hz) throws Exception {
         Class<?> type = Class.forName("android.window.DisplayAreaOrganizer");
         organizer = type.getConstructor(java.util.concurrent.Executor.class).newInstance((java.util.concurrent.Executor) Runnable::run);
         // Right under the display's root: below the normal place for apps the game would take the focus again, and the screen would drop to 60 Hz.
@@ -109,7 +115,9 @@ public class Behind {
             SurfaceControl.Transaction.class.getMethod("setFrameRateSelectionStrategy", SurfaceControl.class, int.class).invoke(t, leash, children.getInt(null));
             t.apply();
         }
-        log("area", info.getClass().getField("featureId").getInt(info), hz);
+        int feature = info.getClass().getField("featureId").getInt(info);
+        log("area", feature, hz);
+        return feature;
     }
 
     static int flag(String name) throws Exception {
@@ -118,8 +126,46 @@ public class Behind {
         return f.getInt(null);
     }
 
+    /** The same flags as scrcpy, and the one more that keeps the focus where it is. */
+    public static int flags(boolean keepFocus) throws Exception {
+        int flags = 0;
+        for (String f : new String[]{"PUBLIC", "PRESENTATION", "OWN_CONTENT_ONLY", "SUPPORTS_TOUCH", "ROTATES_WITH_CONTENT", "DESTROY_CONTENT_ON_REMOVAL",
+                "TRUSTED", "OWN_DISPLAY_GROUP", "ALWAYS_UNLOCKED", "TOUCH_FEEDBACK_DISABLED", "OWN_FOCUS", "DEVICE_DISPLAY_GROUP"}) flags |= flag(f);
+        return keepFocus ? flags | flag("STEAL_TOP_FOCUS_DISABLED") : flags;
+    }
+
+    /** The virtual display. [hz] 0: at the rate of the phone's screen. */
+    public static VirtualDisplay display(Context context, Surface surface, int w, int h, int dpi, int flags, float hz) throws Exception {
+        Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
+        make.setAccessible(true);
+        VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder("midframe-test", w, h, dpi).setSurface(surface).setFlags(flags);
+        if (hz > 0) config.setRequestedRefreshRate(hz);
+        VirtualDisplay display = make.newInstance(context).createVirtualDisplay(config.build());
+        id = display.getDisplay().getDisplayId();
+        return display;
+    }
+
+    /** What the touches and the focus need. */
+    public static void connect() throws Exception {
+        taskManager = Class.forName("android.app.ActivityTaskManager").getDeclaredMethod("getService").invoke(null);
+        focusTopTask = taskManager.getClass().getMethod("focusTopTask", int.class);
+        focused = taskManager.getClass().getMethod("getFocusedRootTaskInfo");
+        input = Class.forName("android.hardware.input.InputManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
+        inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
+        setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+    }
+
+    /** Gives the focus to the app on the phone's own screen. */
+    public static void focusFront() throws Exception { focusTopTask.invoke(taskManager, 0); }
+
+    /** "display,app" of the task with the focus. */
+    public static String focus() throws Exception {
+        Object task = focused.invoke(taskManager);
+        return task == null ? "none" : field(task, "displayId") + "," + String.valueOf(field(task, "topActivity")).replaceAll("ComponentInfo\\{|\\}", "");
+    }
+
     /** The frame number that the test game draws as 32 blocks, or -1. See frame_code.h. */
-    static int number(ByteBuffer pixels, int stride, int w, int h) {
+    public static int number(ByteBuffer pixels, int stride, int w, int h) {
         int bits = 0, row = h * 955 / 1000 * stride;
         for (int i = 0; i < 32; i++) {
             int x = w / 10 + (2 * i + 1) * (w * 8 / 10) / 64;
@@ -172,7 +218,7 @@ public class Behind {
         @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
             try {
                 if (code == IBinder.FIRST_CALL_TRANSACTION + 1) {  // MidFrame wants to be the app in front again
-                    focusTopTask.invoke(taskManager, 0);
+                    focusFront();
                     log("refocus");
                     return true;
                 }
@@ -265,7 +311,7 @@ public class Behind {
         e.recycle();
     }
 
-    static void swipe(int w, int h, float[] p) throws Exception {
+    public static void swipe(int w, int h, float[] p) throws Exception {
         long down = SystemClock.uptimeMillis();
         touch(MotionEvent.ACTION_DOWN, down, w * p[0], h * p[1]);
         for (int i = 1; i <= 12; i++) {
@@ -276,7 +322,7 @@ public class Behind {
         touch(MotionEvent.ACTION_UP, down, w * p[2], h * p[3]);
         log("swipe");
         if (refocus) {
-            focusTopTask.invoke(taskManager, 0);
+            focusFront();
             log("refocus");
         }
     }
@@ -288,9 +334,7 @@ public class Behind {
             Object displays = Class.forName("android.hardware.display.DisplayManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
             Method info = displays.getClass().getDeclaredMethod("getDisplayInfo", int.class);
             while (true) {
-                Object task = focused.invoke(taskManager);
-                String focus = "none";
-                if (task != null) focus = field(task, "displayId") + "," + String.valueOf(field(task, "topActivity")).replaceAll("ComponentInfo\\{|\\}", "");
+                String focus = focus();
                 if (!focus.equals(lastFocus)) log("focus", lastFocus = focus);
                 Object d = info.invoke(displays, 0);
                 int now = (int) field(d, "modeId");
@@ -318,26 +362,12 @@ public class Behind {
     public static void main(String[] args) throws Exception {
         int w = Integer.parseInt(args[0]), h = Integer.parseInt(args[1]);
         Context context = context();
-        taskManager = Class.forName("android.app.ActivityTaskManager").getDeclaredMethod("getService").invoke(null);
-        focusTopTask = taskManager.getClass().getMethod("focusTopTask", int.class);
-        focused = taskManager.getClass().getMethod("getFocusedRootTaskInfo");
-        input = Class.forName("android.hardware.input.InputManagerGlobal").getDeclaredMethod("getInstance").invoke(null);
-        inject = input.getClass().getMethod("injectInputEvent", InputEvent.class, int.class);
-        setDisplay = InputEvent.class.getMethod("setDisplayId", int.class);
+        connect();
 
         Surface surface = args.length > 4 ? surfaceOf(args[4], context, new Fingers(w, h)) : counter(w, h);
 
-        // The same flags as scrcpy, and the one more.
-        int flags = 0;
-        for (String f : new String[]{"PUBLIC", "PRESENTATION", "OWN_CONTENT_ONLY", "SUPPORTS_TOUCH", "ROTATES_WITH_CONTENT", "DESTROY_CONTENT_ON_REMOVAL",
-                "TRUSTED", "OWN_DISPLAY_GROUP", "ALWAYS_UNLOCKED", "TOUCH_FEEDBACK_DISABLED", "OWN_FOCUS", "DEVICE_DISPLAY_GROUP"}) flags |= flag(f);
-        if (args[3].equals("keepfocus")) flags |= flag("STEAL_TOP_FOCUS_DISABLED");
-        Constructor<DisplayManager> make = DisplayManager.class.getDeclaredConstructor(Context.class);
-        make.setAccessible(true);
-        VirtualDisplayConfig.Builder config = new VirtualDisplayConfig.Builder("midframe-test", w, h, Integer.parseInt(args[2])).setSurface(surface).setFlags(flags);
-        if (args.length > 5 && !args[5].equals("0")) config.setRequestedRefreshRate(Float.parseFloat(args[5]));
-        VirtualDisplay display = make.newInstance(context).createVirtualDisplay(config.build());
-        id = display.getDisplay().getDisplayId();
+        int flags = flags(args[3].equals("keepfocus"));
+        VirtualDisplay display = display(context, surface, w, h, Integer.parseInt(args[2]), flags, args.length > 5 ? Float.parseFloat(args[5]) : 0);
         if (args.length > 6) {
             Thread.sleep(300);  // until the window system knows the display
             try {

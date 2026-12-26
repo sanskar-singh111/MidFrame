@@ -34,19 +34,19 @@ def build():
     out.mkdir(parents=True, exist_ok=True)
     source, jar = ROOT / "android/testgame/shell/Behind.java", out / "behind.jar"
     if not jar.exists() or jar.stat().st_mtime < source.stat().st_mtime:
-        for old in out.glob("*.class"):
+        for old in out.rglob("*.class"):
             old.unlink()
         bin_ = f"{os.environ['JAVA_HOME']}/bin"
         subprocess.run([f"{bin_}/javac", "-nowarn", "-source", "17", "-target", "17", "-cp", f"{SDK}/platforms/android-36/android.jar",
                         "-d", str(out), str(source)], check=True, stderr=subprocess.DEVNULL)
-        subprocess.run([f"{SDK}/build-tools/36.0.0/d8", "--min-api", "34", "--output", str(jar), *map(str, out.glob("*.class"))],
+        subprocess.run([f"{SDK}/build-tools/36.0.0/d8", "--min-api", "34", "--output", str(jar), *map(str, out.rglob("*.class"))],
                        check=True, env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"})
     subprocess.run([ADB, "push", str(jar), JAR], check=True, capture_output=True)
 
 
 class Helper:
     def __init__(self, flags, log, bridge="", size=(WIDTH, HEIGHT)):
-        self.process = subprocess.Popen([ADB, "shell", f"CLASSPATH={JAR} app_process / Behind {size[0]} {size[1]} {320 * size[1] // HEIGHT} {flags} {bridge}"],
+        self.process = subprocess.Popen([ADB, "shell", f"CLASSPATH={JAR} app_process / com.midframe.shell.Behind {size[0]} {size[1]} {320 * size[1] // HEIGHT} {flags} {bridge}"],
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
         self.id, self.area, self.ready = None, "", threading.Event()  # area: for am start, where on the display the game belongs
         self.reader = threading.Thread(target=self.read, args=(log,), daemon=True)
