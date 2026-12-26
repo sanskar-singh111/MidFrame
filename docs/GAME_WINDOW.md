@@ -407,14 +407,70 @@ Four faults were found and fixed on the way:
 - **SuperTuxKart's process stayed** after MidFrame was gone, without a screen or sound. The phone protects apps that just played sound. The helper now stops the game, 2 seconds after its display is gone.
 - **Closing MidFrame and starting it again at once** gave the new start the old helper. Every start has its own now.
 
-Still open: a game that is opened with its own icon while MidFrame is away. It probably leaves MidFrame's display as well.
+Still open after 5b, solved in 5c: a game that is opened with its own icon while MidFrame is away.
 
 Shizuku was started with its USB command here. It gave itself the permission to change secure settings, as in 5a. The time after which Android forgets computers stayed at 7 days this time.
 Afterwards the permission was taken back, Shizuku stopped and the test app removed.
 
-**5c. Without the cable.** From a restart of the phone to a running game without a computer, then 10 minutes on battery. Pass: 57 generated frames per second, no GPU hang.
+### 5c. Without the cable: passed
 
-**5d. Something to use.** A list of games to choose from, a way to stop, and clear words when Shizuku is not running.
+The smallest part of 5d came first, because the test app had no icon. `StartActivity.kt` is a plain start screen, only in this build. It says in words if Shizuku is not installed,
+not running, not allowed or ready, has a button for every game on the list that is installed, and tells what Shizuku changes on the phone. All four states were seen on the phone, "not
+installed" with a build that looked for a wrong name.
+
+**A game opened with its own icon while MidFrame is away.** Started like the launcher does it, the test game moved to the phone's own screen, and SuperTuxKart closed its screen, so
+the race was lost. While MidFrame is away, the helper now stops such a start and brings MidFrame to the front instead (`Host.guard`). `leave.py icon`:
+
+| | Test game | SuperTuxKart, in a race |
+|---|---|---|
+| MidFrame is back after | 0.3 s | 0.3 s |
+| Generated frames per second before and after, 11 s each | 59.36 and 59.64 | 59.18 and 58.91 |
+| The same game, helper and MidFrame | yes | yes, the race went on |
+
+- The start was sent by command, with the values a launcher uses. A tap on the icon itself was not tried.
+- The back key now goes to the game. A swipe from the edge does not end a race. When the game ends, MidFrame goes back to its start screen.
+
+**From a restart to a race, by hand, without a computer:**
+
+| Step | Clock | Seconds since the phone started |
+|---|---|---|
+| Restart pressed | 17:06, noted by hand | |
+| The phone starts | 17:06:44 | 0 |
+| Unlocked, wireless debugging switched on, notifications allowed for Shizuku, Start pressed there: Shizuku runs | 17:09:26 | 162 |
+| Wi-Fi off, MidFrame opened, it says "Ready" | 17:09:59 | 194 |
+| "Play SuperTuxKart" pressed | 17:10:09 | 205 |
+| The game's own questions and menus, the first race has loaded | 17:10:49 | 245 |
+
+- **4 minutes and 5 seconds** from the start of the phone to the race, less than 5 minutes from the press on Restart. 40 seconds of it from the button in MidFrame to the race.
+- The phone was paired with Shizuku before, in 5a, and MidFrame was allowed to use it before the restart. Both survived it. A first time takes longer, that was not measured.
+
+**10 minutes played by hand**, on battery, Wi-Fi off, with SuperTuxKart's own default settings (vsync, limit 120). MidFrame and its helper wrote the log themselves (`GameLog.kt`), `played.py` read
+it afterwards. Measured from the first loaded race on, with the menus and loading in between:
+
+| | 10 minutes |
+|---|---|
+| **Generated frames per second**, goal 57 | **59.28** |
+| Worst and best minute | 58.83 and 59.50 |
+| Seconds under 57 | 10 of 600 |
+| **Phone's screen** | **120 Hz all the time** |
+| **GPU hangs, GPU errors** | **0** |
+| Added delay against the game alone | 24.7 ms |
+| From the game to the screen | median 64.0, 95 % under 67.7 ms |
+| Skin sensor | 39.1 °C at the start, 42.1 °C at most |
+| GPU sensor / battery sensor, at most | 64.8 °C / 39.1 °C |
+| Battery | 82 to 77 % |
+
+- The two longest stops, 378 and 361 ms, are at 255 and 520 s, where the second and the third race loaded. The next longest is 67 ms, one second after the first race loaded. Then 42 ms.
+- It was played for 888 s in all, 59.15 generated frames per second including the end of the game.
+- The added delay compares with one minute of the game alone, on the cable, another track and a cooler phone. It is less exact than the rest.
+- The log was checked first: in one race of 60 s, the computer and the log gave the same 59.00 generated frames per second and the same 26.3 ms.
+- The report first missed two entries in the phone's own list of crashes and hangs. `played.py` reads that list now:
+  - **The helper crashed when the game ended**, after the measured time. Its log reader did not expect to be stopped. The player saw nothing of it. Fixed, three ends with the log on
+    left no crash.
+  - Shizuku's pairing service ran for too long and Android noted it as a hang, 145 s after the game was started. MidFrame showed 58 to 60 generated frames per second in the seconds around it.
+- The time after which Android forgets computers stayed at 7 days. Shizuku gave itself the permission to change secure settings again. That was taken back, and the test app was removed.
+
+**5d. Something to use.** The start screen above is its smallest part. Not built: a design, help for the first start of Shizuku, and settings.
 
 Fixed limits, from the start:
 
@@ -455,7 +511,7 @@ python3 android/testgame/focus.py plain --at 8:volume --seconds 18     the drop
 python3 android/testgame/focus.py keepfocus --gate                     the fix, 5 volume presses, 5 messages
 ```
 
-Step 2 needs its own app, which installs next to the normal one. It has no icon and only the USB shell can start it:
+Step 2 needs its own app, which installs next to the normal one. Its icon opens the start screen for games with Shizuku. The way over USB is started from the computer:
 
 ```
 cd android && ./gradlew :app:assembleGamewindow && cd ..
@@ -472,7 +528,15 @@ python3 android/testgame/window.py on --game stk --shizuku
 python3 android/testgame/leave.py home [--game stk]
 python3 android/testgame/leave.py lock [--game stk]        unlock the phone when it says so
 python3 android/testgame/leave.py kill [--by crash | --by system]
+python3 android/testgame/leave.py icon [--game stk]
+python3 android/testgame/leave.py quit [--game stk]
 python3 android/testgame/leave.py back
+```
+
+A game that was started with a button of the start screen writes its own log, the last 10 are kept. Read it when the cable is back in:
+
+```
+python3 android/testgame/played.py [--list | --run <name>]
 ```
 
 Step 3 needs the build of the test game that logs every finger. It installs next to the normal one:

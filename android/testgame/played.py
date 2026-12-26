@@ -19,13 +19,36 @@ HANG_MS = 1000  # no picture for so long
 
 
 def fetch(run, name):
-    folder = f"{FILES}/runs/{run or shell(f'ls {FILES}/runs | tail -1').strip()}"
-    print("fetching", folder.split("/")[-1])
+    run = run or shell(f"ls {FILES}/runs | tail -1").strip()
+    folder = f"{FILES}/runs/{run}"
+    print("fetching", run)
+    records(name, run)
     for ours, theirs in (("window", "window.csv"), ("gpu", "window_gpu.csv"), ("refresh", "refresh.csv"), ("host", "host.csv")):
         (OUT / f"{name}_{ours}.csv").write_text(shell(f"cat {folder}/{theirs} 2>/dev/null", check=False))
     (OUT / f"{name}_touches.csv").write_text("")
     (OUT / f"{name}_helper.log").write_text(shell(f"cat {folder}/helper.log 2>/dev/null", check=False))
     (OUT / f"{name}_steps.csv").write_text(shell(f"cat {FILES}/steps.csv 2>/dev/null", check=False))
+
+
+def records(name, run):
+    """Crashes and hangs that the phone itself has written down since the game was started: seconds after it, kind, app, why. Nothing else of them is kept."""
+    begin = time.mktime(time.strptime(run, "%Y%m%d-%H%M%S"))
+    found = []
+    for tag in ("data_app_crash", "data_app_anr", "data_app_native_crash", "system_server_crash", "system_server_anr", "system_server_native_crash", "SYSTEM_TOMBSTONE"):
+        for block in shell(f"dumpsys dropbox --print {tag} 2>/dev/null", check=False).split("=" * 40)[1:]:
+            lines = block.strip().splitlines()
+            try:
+                at = time.mktime(time.strptime(lines[0][:19], "%Y-%m-%d %H:%M:%S")) - begin
+            except (IndexError, ValueError):
+                continue
+            head = lines[1:60]
+            app = next((l.split(": ", 1)[1] for l in head if l.startswith("Process: ")), "?")
+            if any("com.midframe." in l for l in head if l.startswith("\tat ")):
+                app += " (MidFrame's helper)"
+            why = next((l for l in head if l.startswith("Subject: ")), None) or next((l for l in head if "Exception" in l or "Error" in l), "")
+            if at >= 0:
+                found.append(f"{at:.0f}|{tag}|{app}|{why[:160]}")
+    (OUT / f"{name}_records.txt").write_text("\n".join(sorted(found, key=lambda l: float(l.split("|")[0]))) + "\n")
 
 
 def split(name, start):
@@ -107,8 +130,18 @@ if __name__ == "__main__":
     print(f"  lines about the GPU, crashes or hanging apps in the system's log: {len(parts['system'])}")
     for l in parts["system"][:15]:
         print("   ", l[:170])
+    first = int(host[0][0])  # the folder got its name at the same moment
+    lasted = (int(host[-1][0]) - first) / 1e9 + 5
+    wrong = [l.split("|") for l in (OUT / f"{args.name}_records.txt").read_text().splitlines() if l]
+    wrong = [r for r in wrong if float(r[0]) <= lasted]
+    ours = [r for r in wrong if "midframe" in r[2].lower() or "supertuxkart" in r[2] or r[1].startswith(("system", "SYSTEM"))]
+    print(f"  crashes and hangs that the phone wrote down: {len(wrong)}, of MidFrame, the game or the system: {len(ours)}")
+    for at, tag, app, why in wrong:
+        inside = start <= first + float(at) * 1e9 < end
+        print(f"    {float(at) - (begun - first) / 1e9:+.0f} s from the start of the game, {'inside' if inside else 'outside'} the measured time: {tag}, {app}, {why}")
+    ours = [r for r in ours if start <= first + float(r[0]) * 1e9 < end]
     modes = [(int(v[1]), v[2]) for v in rest if v[0] == "screen"]
     slow = [m for t, m in modes if start <= t < end and m != "120"] or [m for m in [next((m for t, m in reversed(modes) if t <= start), "?")] if m != "120"]
-    verdict = {f"{MIN_FPS} generated frames per second": fps >= MIN_FPS, "120 Hz all the time": not slow, "no hang": gap < HANG_MS and not parts["system"]}
+    verdict = {f"{MIN_FPS} generated frames per second": fps >= MIN_FPS, "120 Hz all the time": not slow, "no hang": gap < HANG_MS and not parts["system"] and not ours}
     print("  " + ", ".join(f"{what}: {'yes' if ok else 'NO'}" for what, ok in verdict.items()))
     print("  PASSED" if all(verdict.values()) else "  FAILED")

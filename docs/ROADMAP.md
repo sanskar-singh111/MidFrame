@@ -144,7 +144,7 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
-## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, 5a and 5b of step 5 passed, still a test)
+## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, 5a to 5c of step 5 passed, still a test)
 - Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
 - First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
   without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
@@ -174,7 +174,10 @@ The plan was:
   build, only for a fixed list of offline games. A risk stays: Google may block debugging from a phone to itself.
 - Step 5b, passed: MidFrame makes the display and starts the game itself, with the help of Shizuku. The three cases measured over USB and with Shizuku on the same day: 59.00, 59.22 and 59.47 generated
   frames per second, the added delay at most 1.7 ms from USB, 120 Hz through 5 volume presses and 5 messages. After the home button and after a lock the same game goes on. When MidFrame is
-  killed, the game and its display are gone within 3 seconds. Locking first left a black screen, which is fixed. Next would be 5c, from a restart of the phone to the game without a computer.
+  killed, the game and its display are gone within 3 seconds. Locking first left a black screen, which is fixed.
+- Step 5c, passed: 4 minutes and 5 seconds from the start of the phone to a race, without a computer, with Shizuku already paired. Then SuperTuxKart by hand for 10 minutes on battery with its default
+  settings: 59.28 generated frames per second, 120 Hz all the time, no GPU hang, 24.7 ms more delay than the game alone, up to 42 °C on the skin sensor. The test app has a plain start screen with an
+  icon now, and a game opened with its own icon brings MidFrame back. Next would be the rest of 5d.
 
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,

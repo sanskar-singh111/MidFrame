@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.midframe.shell.Host
 import java.io.File
+import java.io.IOException
 import java.io.PrintWriter
 import kotlin.concurrent.thread
 
@@ -40,7 +41,11 @@ class GameLog(to: ParcelFileDescriptor) {
         thread(isDaemon = true, name = "log screen") { screen() }
         thread(isDaemon = true, name = "log system") {
             val p = ProcessBuilder("logcat", "-b", "main,system,crash", "-T", "1", "-v", "monotonic", "-e", PROBLEMS).redirectErrorStream(true).start().also { system = it }
-            p.inputStream.bufferedReader().forEachLine { line("system $it") }
+            try {
+                p.inputStream.bufferedReader().forEachLine { line("system $it") }
+            } catch (e: IOException) {
+                // close() ends logcat while this waits for its next line
+            }
         }
     }
 
