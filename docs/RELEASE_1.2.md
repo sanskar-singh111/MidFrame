@@ -14,17 +14,19 @@ It works without a computer, with the help of the free app [Shizuku](https://git
 After every restart of the phone Shizuku has to be started again. If you built the game window yourself before, uninstall that build first. The SHA-256 is in the `.sha256` file next to it.
 
 ## Measured
-On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with SuperTuxKart 1.5 offline at 1600x720.
+On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with SuperTuxKart 1.5 offline at 1600x720 and its own default settings.
 
 | | 60 seconds with this APK | 10 minutes by hand on battery, an earlier build |
 |---|---|---|
-| Generated frames on the screen, goal 57 | **TO BE MEASURED** | **59.28 per second** |
-| Seconds under 57 | TO BE MEASURED | 10 of 600 |
-| Phone's screen | TO BE MEASURED | 120 Hz all the time |
-| Added delay against the game alone | TO BE MEASURED | 24.7 ms |
-| Skin sensor, at most | TO BE MEASURED | 42.1 °C |
+| Generated frames on the screen, goal 57 | **58.92 per second**, slowest second 57 | **59.28 per second** |
+| Seconds under 57 | 0 of 60 | 10 of 600 |
+| Phone's screen | 120 Hz all the time | 120 Hz all the time |
+| Added delay against the game alone, goal 25 ms | **26.0 ms, missed by 1.0** | 24.7 ms |
+| Skin sensor, at most | 33.9 °C | 42.1 °C |
 
-- The battery went from 82 to 77% in the 10 minutes. No GPU hang and no GPU error.
+- The 60 seconds were a race with swipes sent over USB instead of real fingers, on the cable. The delay compares with 60 seconds of the game alone on the same day.
+- With its default settings the game has no 60 fps limit. With one, an earlier build added 23.7 ms.
+- The battery went from 82 to 77% in the 10 minutes. No GPU hang and no GPU error in either run.
 - From the start of the phone to a race, without a computer: 4 minutes and 5 seconds, with Shizuku paired before.
 - After the home button or the lock the same race goes on.
 
