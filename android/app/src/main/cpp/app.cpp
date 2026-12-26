@@ -1,6 +1,7 @@
 // Native side of the app: owns the OpenGL context, feeds video frames to the
 // engine, times it and puts frames on the screen. Every function here must be
 // called on the one thread that called create().
+#include <android/log.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <android/asset_manager_jni.h>
@@ -167,6 +168,18 @@ struct App {
         EGLint n = 0;
         if (!eglChooseConfig(display, want, &config, 1, &n) || n < 1) return fail("no RGBA8 EGL config");
         const EGLint version[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 1, EGL_NONE};
+#ifdef MIDFRAME_GAMEWINDOW
+        // The game on the virtual display uses the same GPU, and a generated frame that comes after its refresh is lost.
+        const char* can = eglQueryString(display, EGL_EXTENSIONS);
+        if (can && strstr(can, "EGL_IMG_context_priority")) {
+            const EGLint first[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 1, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_HIGH_IMG, EGL_NONE};
+            context = eglCreateContext(display, config, EGL_NO_CONTEXT, first);
+            EGLint got = 0;
+            if (context != EGL_NO_CONTEXT) eglQueryContext(display, context, EGL_CONTEXT_PRIORITY_LEVEL_IMG, &got);
+            __android_log_print(ANDROID_LOG_INFO, "MidFrame", "GPU priority %s", got == EGL_CONTEXT_PRIORITY_HIGH_IMG ? "high" : "not high");
+        }
+        if (context == EGL_NO_CONTEXT)
+#endif
         context = eglCreateContext(display, config, EGL_NO_CONTEXT, version);
         const EGLint tiny[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
         offscreen = eglCreatePbufferSurface(display, config, tiny);
@@ -226,8 +239,8 @@ struct App {
     }
 
 #ifdef MIDFRAME_LIVETEST
-    bool setupLive() {
-        marker = true;
+    bool setupLive(bool withMarker) {
+        marker = withMarker;
         markerProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kMarkerFragment}});
         sampleProgram = link({{GL_VERTEX_SHADER, kVertex}, {GL_FRAGMENT_SHADER, kSampleFragment}});
         sampleTexture = newTexture(frame_code::kBlocks, 2);
@@ -556,7 +569,7 @@ JNI(jfloatArray, selfTest)(JNIEnv* env, jobject, jlong p, jint scene, jint frame
 #ifdef MIDFRAME_LIVETEST
 #define LIVE_JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_midframe_app_LiveNative_##name
 LIVE_JNI(jboolean, isWaiting)(JNIEnv*, jobject, jlong p, jlong id) { return app(p)->isWaiting(id); }
-LIVE_JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p) { return app(p)->setupLive(); }
+LIVE_JNI(jboolean, setupLive)(JNIEnv*, jobject, jlong p, jboolean marker) { return app(p)->setupLive(marker); }
 LIVE_JNI(void, readCode)(JNIEnv*, jobject, jlong p, jint slot) { app(p)->readCode(slot); }
 LIVE_JNI(jintArray, takeCodes)(JNIEnv* env, jobject, jlong p, jboolean all) {
     const std::vector<jint> v = app(p)->takeCodes(all);

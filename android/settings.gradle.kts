@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 rootProject.name = "MidFrame"
 include(":app")
 include(":testgame")
+include(":gate")
