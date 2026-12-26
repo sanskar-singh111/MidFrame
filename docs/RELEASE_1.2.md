@@ -2,7 +2,7 @@ The game window: a 60 fps game that knows nothing about MidFrame, shown with abo
 
 It works without a computer, with the help of the free app [Shizuku](https://github.com/RikkaApps/Shizuku). It is for light and medium offline games. Two can be started: **SuperTuxKart** and the MidFrame test game.
 
-**The MidFrame app and the town demo have not changed.** `midframe-1.0.apk` and `midframe-town-1.1.apk` are the same files as before.
+**The MidFrame app and the town game have not changed and are not in this release.** The app, `midframe-1.0.apk`, is in [v1.0](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.0). The town game with the MidFrame test game, `midframe-town-1.1.apk`, is in [v1.1](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.1).
 
 ## Install
 `midframe-game-window-1.2.apk`, for Android 14 or newer, 64-bit ARM, OpenGL ES 3.1 and a 120 Hz screen. It is an app of its own, next to the normal one.
