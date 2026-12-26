@@ -5,7 +5,6 @@ set -e
 [ -f "$1" ] || { echo "usage: $0 /path/to/release.p12"; exit 1; }
 MIDFRAME_KEYSTORE="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(dirname "$0")"
-rm -f build/release/midframe-town-* build/release/midframe-game-window-*
 trap 'stty echo' EXIT
 trap 'exit 1' INT TERM
 stty -echo
@@ -23,11 +22,13 @@ window=app/build/outputs/apk/gamewindow/app-gamewindow.apk
 python3 check_apk.py --signed $app
 python3 check_apk.py --signed $town
 python3 check_apk.py --gamewindow --signed $window
-# publish <apk> <name>: under the name it is published with and its version, next to its checksum.
+# publish <apk> <name>: under the name it is published with and its version, next to its checksum. A file of that version stays as it is,
+# it may be published already. To make it again, delete it first.
 publish() {
     version=$(sed -n 's/.*"versionName": "\(.*\)".*/\1/p' "$(dirname "$1")/output-metadata.json")
     file="$2-$version.apk"
     mkdir -p build/release
+    [ ! -e "build/release/$file" ] || { echo "android/build/release/$file was there before and stays as it is"; return; }
     cp "$1" "build/release/$file"
     (cd build/release && shasum -a 256 "$file" > "$file.sha256" && cat "$file.sha256")
     echo "android/build/release/$file is ready"
