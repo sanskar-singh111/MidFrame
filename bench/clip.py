@@ -6,6 +6,11 @@
 --crop keeps one part of the picture, --hide paints over parts of it (names, chat). Both
 take left,top,width,height as shares of the recorded picture. The engine sees the whole
 picture, they are applied after it. Next to out.mp4 it writes a contact sheet to look through.
+
+    python3 bench/clip.py on.mp4 out.mp4 --off off.mp4 --shift 0.373 --start 17
+
+With --off nothing is built here. Both files are 120 Hz recordings of a phone's screen, of the same drive with MidFrame on
+and off, for example a replay of the game. --shift is how much later the same moment comes in the one without MidFrame, in seconds.
 """
 import argparse
 import subprocess
@@ -34,6 +39,8 @@ ap.add_argument("--crop", default="0,0,1,1")
 ap.add_argument("--hide", action="append", default=[])
 ap.add_argument("--note", help="text for a first card, shown for 3 seconds")
 ap.add_argument("--megabytes", type=float, default=7)
+ap.add_argument("--off", help="the same drive recorded with MidFrame off")
+ap.add_argument("--shift", type=float, default=0)
 args = ap.parse_args()
 
 t = times(args.video)
@@ -57,6 +64,11 @@ def tidy(f):
 def bar(generated):
     im = Image.new("RGB", (2 * W, BAR), BACK)
     d = ImageDraw.Draw(im)
+    if args.off:
+        for x, text in ((0, "MidFrame off, 60 fps"), (W, "MidFrame on, 120 fps")):
+            d.text((x + 16, 24), text, font=big, fill=INK, anchor="lm")
+            d.text((x + W - 16, 24), f"{args.slow}x slow motion", font=small, fill=GREY, anchor="rm")
+        return np.asarray(im)
     d.text((16, 24), "60 fps recording", font=big, fill=INK, anchor="lm")
     d.text((W - 16, 24), f"{args.slow}x slow motion", font=small, fill=GREY, anchor="rm")
     d.text((W + 16, 24), "MidFrame, 120 fps", font=big, fill=INK, anchor="lm")
@@ -79,7 +91,39 @@ def card(text):
     return np.asarray(im)
 
 
+def refreshes(stamps, hz, wanted):
+    """For every refresh in [wanted] the picture that was on the screen. A recorder's time stamps are up to half a refresh off, the
+    screen is not, so the pictures are put on an even grid first. A picture that the recorder missed leaves the one before it."""
+    place = np.arange(len(stamps))
+    for _ in range(5):  # the grid that fits the stamps, and the place of every picture on it
+        step, begin = np.polyfit(place, stamps, 1)
+        place = np.maximum.accumulate(np.round((stamps - begin) / step).astype(int) - np.arange(len(stamps))) + np.arange(len(stamps))
+    if abs(1 / step - hz) > 2:
+        raise SystemExit(f"the recording has {1 / step:.1f} pictures per second, not {hz}")
+    return np.maximum(np.searchsorted(place, np.round((wanted - begin) / step + (0 if hz == 120 else -0.25)), side="right") - 1, 0)
+
+
+def recorded():
+    """Pairs of pictures from the two recordings, one for every refresh of the screen."""
+    late = times(args.off)
+    late -= late[0]
+    wanted = args.start + np.arange(round(args.seconds * 120)) / 120
+    sides = []
+    for video, stamps, picks in ((args.off, late, refreshes(late, 60, wanted + args.shift)), (args.video, t, refreshes(t, 120, wanted))):
+        def pictures(video=video, stamps=stamps, picks=picks):
+            for at in range(picks[0], picks[-1] + 1, 60):
+                n = min(60, picks[-1] + 1 - at)
+                for i, f in enumerate(frames(video, stamps, at, n, w, h)):
+                    for _ in range(int((picks == at + i).sum())):
+                        yield tidy(f)
+        sides.append(pictures())
+        print(f"{Path(video).name}: {len(set(picks))} different pictures for {len(picks)} refreshes")
+    return zip(*sides)
+
+
 rate = 120 // args.slow
+if args.off:
+    count = round(args.seconds * 60)
 length = 2 * count / rate + (3 if args.note else 0)
 kbit = int(args.megabytes * 8000 / length)
 raw = Path(args.out).with_suffix(".lossless.mkv")
@@ -88,8 +132,21 @@ enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_f
 if args.note:
     enc.stdin.write(card(args.note).tobytes() * (3 * rate))
 sheet, step = [], max(1, count // 24)
+
+
+def write(left, right, generated=False):
+    pair = np.hstack([left, right])
+    pair[:, W - 1:W + 1] = BACK
+    enc.stdin.write(np.vstack([bar(generated), pair]).tobytes())
+
+
+if args.off:
+    for i, (left, right) in enumerate(recorded()):
+        if i % (2 * step) == 0:
+            sheet.append(right)
+        write(left, right)
 WARM, CHUNK = 8, 120  # the HUD score needs some frames before the first one shown
-for at in range(first, first + count, CHUNK):
+for at in range(first, first + (0 if args.off else count), CHUNK):
     warm, n = min(WARM, at), min(CHUNK, first + count - at)
     clip = frames(args.video, t, at - warm, warm + n + 1, w, h)
     made, _ = interpolate(clip)
@@ -98,9 +155,7 @@ for at in range(first, first + count, CHUNK):
         if (at + i - warm - first) % step == 0:
             sheet.append(real)
         for generated, right in ((False, real), (True, tidy(made[i]))):
-            pair = np.hstack([real, right])
-            pair[:, W - 1:W + 1] = BACK
-            enc.stdin.write(np.vstack([bar(generated), pair]).tobytes())
+            write(real, right, generated)
 enc.stdin.close()
 if enc.wait():
     raise SystemExit("encoding failed")

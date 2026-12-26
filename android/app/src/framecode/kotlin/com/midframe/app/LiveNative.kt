@@ -1,11 +1,11 @@
 package com.midframe.app
 
-/** C++ functions that only the live test has. The other builds are compiled without them. */
+/** C++ functions that only the live test and the game window have. The normal app is compiled without them. */
 object LiveNative {
     init { System.loadLibrary("midframe_app") }
 
-    /** Adds a marker to everything [Native.present] shows and prepares [readCode]. */
-    external fun setupLive(handle: Long): Boolean
+    /** Prepares [readCode]. With [marker] everything that [Native.present] shows gets a marker. */
+    external fun setupLive(handle: Long, marker: Boolean): Boolean
 
     /** Starts reading the test game's frame number and our marker from a slot. */
     external fun readCode(handle: Long, slot: Int)

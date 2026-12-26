@@ -58,6 +58,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private var downY = 0f
     private var fingers = 0
     private var moved = false
+    private val everyFinger = StringBuilder()
     private var mode = PLAIN
     private var midframe = true
     private val ui = Handler(Looper.getMainLooper())
@@ -67,7 +68,7 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
     private fun file(name: String) = File(getExternalFilesDir(null), name)
 
     private fun readIntent() {
-        for (name in listOf("frames.csv", "touches.csv", "state.csv", "stalls.csv")) file(name).delete()
+        for (name in listOf("frames.csv", "touches.csv", "fingers.csv", "state.csv", "stalls.csv")) file(name).delete()
         mode = when {
             intent.getBooleanExtra("gate", false) -> GATE
             intent.hasExtra("midframe") || intent.component?.shortClassName == ".MidFrameGame" -> MIDFRAME
@@ -190,7 +191,22 @@ class GameActivity : Activity(), SurfaceHolder.Callback2 {
         return false
     }
 
+    /** For a test, with the extra "fingers": now, the event's own time in ms, action, fingers, and where each one is. */
+    private fun note(e: MotionEvent) {
+        val view = window.decorView
+        everyFinger.append(System.nanoTime()).append(',').append(e.eventTime).append(',').append(e.actionMasked).append(',').append(e.pointerCount)
+        for (i in 0 until e.pointerCount) {
+            everyFinger.append(',').append(e.getPointerId(i)).append(',').append(e.getX(i) / view.width).append(',').append(e.getY(i) / view.height)
+        }
+        everyFinger.append('\n')
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+            file("fingers.csv").appendText(everyFinger.toString())
+            everyFinger.clear()
+        }
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (intent.getBooleanExtra("fingers", false)) note(e)
         if (mode == MIDFRAME && game != 0L && play(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

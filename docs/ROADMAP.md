@@ -144,6 +144,43 @@ The plan was:
 - Open: battery use of MidFrame itself, real fingers instead of swipes over USB, a game that
   is heavy for the GPU, other phones.
 
+## Game window: a game on a virtual display behind MidFrame (steps 1 to 3 of 5 passed, step 4 not in real play, 5a to 5c of step 5 passed, an app of its own in v1.2)
+- Turns the failed live mode around: MidFrame is in front and shows 120 fps, the game runs behind it.
+- First question: does the phone hold 120 Hz then, and does the game keep its 60 fps? **Yes**, 60 seconds each
+  without touches and with swipes, 59.5 to 59.6 different game frames per second. The player stood in for
+  MidFrame. Numbers are in GAME_WINDOW.md.
+- Step 1, solved: a press of the volume button or a message dropped the screen to 60 Hz, because a touch had given
+  the focus to the game's display. A display that may not take the focus stayed at 120 Hz through 5 presses and
+  5 messages in 60 seconds.
+- Step 2, passed: the game draws straight into MidFrame, which showed 59.2 generated frames per second for 60 seconds, with
+  touches, volume presses and messages. Goal 57. Added delay 39.9 ms, goal under 50. The test game is light.
+- Step 3, passed: every finger reaches the game in order, also two and three at once and with real hands, 0.4 ms later than
+  without MidFrame.
+- Step 4, not in real play: a heavy 3D game with lower graphics got 59.05 generated frames per second on a fixed route and 58.12
+  over 10 minutes, but 52.79 played by hand, and 54 at 44 °C. No GPU hang. It works for games that need up to 10 ms of
+  GPU time per frame on this phone.
+- **For light and medium games only**, decided after step 4.
+- A game from the Play Store, passed: SuperTuxKart offline with its limit of 60 fps, 59.25 generated frames per second, 23.7 ms more delay than
+  the game alone. 59.41 over 10 minutes, up to 41 °C, no GPU hang. Two minutes by hand with the version before: 58.57 and 20.0 ms. The real volume button, pressed five times, left the screen at 120 Hz.
+- The delay: pictures waited in the game's own queue. The helper now holds the game at exactly 60 Hz, so Android keeps
+  that queue short. Goal: under 25 ms more than the game alone. Met with a frame limiter in the game, 23.7 ms. **Missed without one**, 25.7 ms
+  instead of 51.1 before.
+- Decided: every picture gets 21 ms until its generated frame. The shorter 13 ms saved up to 6 ms of delay but lost too many frames in real play.
+- Stuck at 60 Hz, solved: MidFrame notices it and takes the focus back, 0.24 s after a forced drop. 0 of 100 starts were bad. Why it
+  happens is still not known.
+- Open: the shooter demo with the shorter queue, the HUD in generated frames, jumps of the camera that are still not seen as a cut, 20 of 55.
+- Step 5, without a computer. The gate passed: Shizuku 13.6 starts on the phone alone through wireless debugging, survives 11.5 minutes locked with Wi-Fi off, and its
+  process makes the same display, holds the game at 60 Hz (59.58 pictures per second) and passes on a swipe. A separate
+  build, only for a fixed list of offline games. A risk stays: Google may block debugging from a phone to itself.
+- Step 5b, passed: MidFrame makes the display and starts the game itself, with the help of Shizuku. The three cases measured over USB and with Shizuku on the same day: 59.00, 59.22 and 59.47 generated
+  frames per second, the added delay at most 1.7 ms from USB, 120 Hz through 5 volume presses and 5 messages. After the home button and after a lock the same game goes on. When MidFrame is
+  killed, the game and its display are gone within 3 seconds. Locking first left a black screen, which is fixed.
+- Step 5c, passed: 4 minutes and 5 seconds from the start of the phone to a race, without a computer, with Shizuku already paired. Then SuperTuxKart by hand for 10 minutes on battery with its default
+  settings: 59.28 generated frames per second, 120 Hz all the time, no GPU hang, 24.7 ms more delay than the game alone, up to 42 °C on the skin sensor. The test app has a plain start screen with an
+  icon now, and a game opened with its own icon brings MidFrame back.
+- Step 5d, the smallest version, for v1.2: a signed build of its own, the steps for the first start of Shizuku on the start screen, only games on the list that everyone can install.
+  Open: somebody who follows these steps from the beginning, a design, settings, other phones.
+
 ## Phase 6: small neural network (the AI/ML part)
 - A tiny model that fixes only what the classic method gets wrong: covered areas,
   see-through buttons, thin objects.

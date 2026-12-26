@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the "gamewindow" build has any of this. It is a separate app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Which of these are installed. Without this Android hides them from the app. -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.midframe.testgame" />
+        <package android:name="org.supertuxkart.stk" />
+    </queries>
+    <application android:icon="@drawable/icon" android:label="MidFrame game window" tools:replace="android:label">
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <activity android:name=".StartActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- DUMP is held by adb and not by other apps, as for the test screens of the normal app. -->
+        <activity
+            android:name=".GameWindowActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:permission="android.permission.DUMP"
+            android:screenOrientation="landscape" />
+        <provider
+            android:name=".Bridge"
+            android:authorities="${applicationId}.bridge"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <!-- Shizuku hands over its connection here. Only the system and the shell hold this permission. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    </application>
+</manifest>

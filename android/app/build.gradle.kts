@@ -43,6 +43,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             externalNativeBuild { cmake { arguments += "-DMIDFRAME_LIVETEST=ON" } }
         }
+        // A separate app that shows a game on a virtual display behind MidFrame, see docs/GAME_WINDOW.md. Signed like the release build.
+        // It needs a helper with the rights of the USB shell, which Shizuku starts, or a computer. No other build has Shizuku.
+        create("gamewindow") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".gamewindow"
+            externalNativeBuild { cmake { arguments += listOf("-DMIDFRAME_LIVETEST=ON", "-DMIDFRAME_GAMEWINDOW=ON") } }
+        }
     }
     externalNativeBuild {
         cmake {
@@ -51,10 +58,25 @@ android {
         }
     }
     // The shaders are read from where the engine and the bench keep them.
+    for (test in listOf("livetest", "gamewindow")) sourceSets.getByName(test).java.srcDir("src/framecode/kotlin")
+    sourceSets.getByName("gamewindow").java.srcDir("../shell")
     sourceSets["main"].assets.srcDirs("../../engine/shaders", "../../bench/shaders")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("gamewindow")) { it.minSdk = 34 }  // the hidden parts it uses are not older
+    // It has a version of its own, apart from the app.
+    onVariants(selector().withBuildType("gamewindow")) { variant ->
+        variant.outputs.forEach { it.versionCode.set(3); it.versionName.set("1.2") }
+    }
+}
+
+dependencies {
+    "gamewindowImplementation"("dev.rikka.shizuku:api:13.1.5")
+    "gamewindowImplementation"("dev.rikka.shizuku:provider:13.1.5")
 }
