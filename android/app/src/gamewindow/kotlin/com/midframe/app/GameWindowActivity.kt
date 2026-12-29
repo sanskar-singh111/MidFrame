@@ -12,6 +12,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Shows a game that runs on a virtual display behind this activity, with generated frames in between.
@@ -33,6 +34,7 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            preferredDisplayModeId = mode120()
         }
         window.takeSurface(this)
         window.decorView  // creates it, the next line needs it
@@ -42,6 +44,15 @@ class GameWindowActivity : Activity(), SurfaceHolder.Callback2 {
         folder = if (log) File(files, "runs/" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())).apply { mkdirs() } else files
         for (old in listOf("window.csv", "window_gpu.csv", "refresh.csv", "host.csv")) File(folder, old).delete()
         intent.getStringExtra("game")?.let { host = GameHost(this, it, w, h, folder, log) }
+    }
+
+    /** For OxygenOS. It holds this window at 60 Hz, whatever Surface.setFrameRate asks for, but follows a preferred mode of the window. */
+    @Suppress("DEPRECATION")
+    private fun mode120(): Int {
+        val now = windowManager.defaultDisplay.mode
+        return windowManager.defaultDisplay.supportedModes
+            .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+            .minByOrNull { abs(it.refreshRate - 120) }?.modeId ?: 0
     }
 
     private val w get() = intent.getIntExtra("w", 1600)
