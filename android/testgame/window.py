@@ -65,7 +65,7 @@ GAMES["stk"] = ("org.supertuxkart.stk/.SuperTuxKartActivity", 8, "1000 0 " + " "
     [f"0.129,0.745,{x},0.60,620" for x in (0.129, 0.150, 0.129, 0.108, 0.129, 0.150)] + ["0.25,0.135,0.25,0.135,30"]))
 # What to tap from the main menu into a race, as shares of the picture, and the seconds to wait after each: single player, the kart,
 # normal race, the track Hacienda, start. A race that is started from the game's command line takes no touches.
-MENU = {"stk": [(0.2875, 0.593, 2.5), (0.897, 0.841, 2.5), (0.104, 0.685, 2.5), (0.36, 0.752, 2.5), (0.835, 0.860, 10)]}
+MENU = {"stk": [(0.318, 0.593, 2.5), (0.897, 0.841, 2.5), (0.104, 0.685, 2.5), (0.36, 0.752, 2.5), (0.835, 0.860, 10)]}
 STK_LOG = "/sdcard/Android/data/org.supertuxkart.stk/files/supertuxkart/home/supertuxkart/config-0.10/stdout.log"
 # The demo reads this file when it starts. Normal is 0.6 of the resolution for the 3D part, glow, and lamps up to 22 m away.
 TPS_FOLDER = "/sdcard/Android/data/com.midframe.tpsdemo/files/Download"
@@ -86,7 +86,7 @@ class Watch:
             sys.exit(f"{package} shows nothing")
         self.layer = best
         self.process = subprocess.Popen([ADB, "shell", f"""i=0; while true; do dumpsys SurfaceFlinger --latency '{best}'; if [ $((i % {round(10 / wait)})) = 0 ]; then
-            dumpsys thermalservice | sed -n '/from HAL/,/cooling/p' | grep -E 'mValue=.*mName=(GPU|SKIN|BATTERY)'; fi; i=$((i+1)); sleep {wait}; done"""],
+            dumpsys thermalservice | sed -n '/from HAL/,/cooling/p' | grep -iE 'mValue=.*mName=(GPU|SKIN|BATTERY)'; fi; i=$((i+1)); sleep {wait}; done"""],
                                         stdout=open(log, "w"), stderr=subprocess.DEVNULL)
 
     @staticmethod
@@ -109,7 +109,7 @@ def watched(name, end="_layer.txt"):
             pictures[int(v[0])] = int(v[2]), int(v[1]) if int(v[1]) < 2**62 else 0
         elif "mValue=" in line:
             m = re.search(r"mValue=([\d.]+).*mName=(\w+)", line)
-            heat.append((now, m[2], float(m[1])))
+            heat.append((now, re.sub(r"\d+$", "", m[2]).upper(), float(m[1])))  # GPU0 and skin on other phones
     return [(q, *pictures[q]) for q in sorted(pictures)], heat
 
 
