@@ -4,10 +4,11 @@ It works without a computer, with the help of the free app [Shizuku](https://git
 
 **The MidFrame app and the town game have not changed and are not in this release.** The app, `midframe-1.0.apk`, is in [v1.0](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.0). The town game with the MidFrame test game, `midframe-town-1.1.apk`, is in [v1.1](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.1).
 
-> **Known problem, found after the release: a mostly black picture on a OnePlus Nord CE4** (Adreno 720, Android 16). SuperTuxKart shows only a small square at the
-> bottom left there. The cause is a graphics driver inside SuperTuxKart 1.5, and it happens without MidFrame too. This version also stays at 60 Hz on that phone and makes only
-> 29 generated frames per second instead of about 60. Other phones with a Snapdragon chip may have the same problems, they were not tested. On the iQOO Neo 7 the picture is right.
-> [What is known, and what helps](https://github.com/sanskar-singh111/MidFrame/blob/main/docs/GAME_WINDOW.md#a-second-phone-black-areas-and-not-from-midframe)
+> **Two known problems, found after the release** on a OnePlus Nord CE4 (Adreno 720, Android 16). Neither showed up on the iQOO Neo 7, where the game is set to OpenGL.
+> - **The screen stays at 60 Hz** and only 29 generated frames per second are shown instead of about 60. Fixed in v1.2.1.
+> - **The picture of SuperTuxKart is mostly black** when the game is set to its Vulkan driver, without MidFrame too. The game chose that driver by itself there, also with fresh settings. Other phones with a Snapdragon chip may get the same, they were not tested. Change it in the game's main menu: **Options > Graphics > Custom settings... > Render Driver > OpenGL > Apply**.
+>
+> [What is known](https://github.com/sanskar-singh111/MidFrame/blob/main/docs/GAME_WINDOW.md#a-second-phone-black-areas-and-not-from-midframe)
 
 ## Install
 `midframe-game-window-1.2.apk`, for Android 14 or newer, 64-bit ARM, OpenGL ES 3.1 and a 120 Hz screen. It is an app of its own, next to the normal one.
@@ -46,7 +47,7 @@ On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with SuperTuxKart 1.5 o
 - Jumps of the camera are not always seen. Then one torn frame shows for 8 ms.
 - An unexplained GPU hang of earlier test builds has not come back, but that does not prove that it is fixed.
 - The steps for the first start of Shizuku were written for Android and Shizuku 13.6 in English. Names differ between phones.
-- Two phones were tested, and this version works well on only one of them, see the known problem above.
+- Two phones were tested, and this version works well on only one of them, see the known problems above.
 
 ## Permissions
 The game window asks for one, to talk to Shizuku, and you still have to allow it there. It has no screen capture, no overlay and no accessibility service. The normal app and the town game still ask for none.

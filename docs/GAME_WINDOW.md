@@ -6,8 +6,8 @@ idea is to turn it around: MidFrame is in front, and the game runs on a virtual 
 
 **From v1.2 on it is an app of its own**, "MidFrame game window", for light and medium offline games. How to install it: [README](../README.md#game-window).
 A helper with the rights of the USB shell makes the virtual display. Shizuku starts it, or a computer for the tests. The table was measured on an iQOO Neo 7. On a second phone, a OnePlus,
-[SuperTuxKart's picture is broken](#a-second-phone-black-areas-and-not-from-midframe) unless one setting of the game is changed, and v1.2 is
-[stuck at 60 Hz](#the-same-phone-holds-the-window-at-60-hz-fixed-after-v12). Where it stands:
+[SuperTuxKart's picture is broken](#a-second-phone-black-areas-and-not-from-midframe) as long as the game is set to Vulkan, and v1.2 is
+[stuck at 60 Hz](#the-same-phone-holds-the-window-at-60-hz-fixed-in-v121). Where it stands:
 
 | Step | Result |
 |---|---|
@@ -351,14 +351,23 @@ Offline, over USB, 15 to 20 seconds each, recorded:
 - **What failed:** the first guess was that MidFrame shows its picture before all squares are done. Normal priority, `glFinish` and no timer queries were tried one at a time, and
   none of them is a fix. So nothing of it went into MidFrame.
 - Behind MidFrame it is worse than alone. Why was not looked into.
-- **The fix is one setting of the game:** `render_driver="opengl"` instead of `"vulkan"` in its `config.xml`. Then it uses the driver of the phone. The setting is not in
-  the game's Display and Graphics menus. It was changed over USB, with the game closed, in
-  `/sdcard/Android/data/org.supertuxkart.stk/files/supertuxkart/home/supertuxkart/config-0.10/config.xml`.
+- **The fix is one setting of the game**, in its own menu: **Options > Graphics > Custom settings... > Render Driver > OpenGL > Apply**. It can only be changed from
+  the main menu, not in a race. "Render Driver" is the last row but one, "Texture compression" is below it. With OpenGL the game uses the driver of the phone.
+- An earlier version of this page said that the setting is not in the menu. That was wrong, "Custom settings..." had not been opened. The runs in the table were made with the same setting,
+  `render_driver="opengl"`, written into the game's `config.xml` over USB.
+- **Set through the menu:** the game changed the driver at once after "Apply". Then 0 of 735 recorded pictures had black areas with the game alone, and 0 of 709 behind v1.2, 15 seconds each.
+- With Vulkan the Options page itself is mostly black too. The main menu and the window "Graphics Settings" were drawn completely, so the setting can still be reached.
+- **Why this phone had Vulkan:** the game chose it by itself. With its settings folder moved away it started with Vulkan and wrote `render_driver="vulkan"`, in 2 of 2 starts. The old settings were put back
+  afterwards. So a new install on this phone most likely has the problem from the start. The iQOO Neo 7 has a Mali GPU and its game was set to OpenGL, a start with fresh settings was not tried there.
+  Other phones with a Snapdragon chip were not tested. The published source of 1.5 has OpenGL as its default for every phone. But the game from the Play Store is not built from exactly that
+  source, its menu has rows that the source does not have.
 - The first version of the counter left out every area that was black in all pictures, and so said 0% for two broken runs. Now it leaves out only bars at the edges, and all runs were
   counted again. In a made-up clip with every third picture broken it finds all of them.
 - The first run of the v1.0 app was not valid. The app had crashed because it could not read the test video, and the recording showed the phone's settings.
 
-### The same phone holds the window at 60 Hz: fixed after v1.2
+The first setup of v1.2 on this phone took 10 minutes, and nothing got stuck.
+
+### The same phone holds the window at 60 Hz: fixed in v1.2.1
 
 With the right picture there was a second fault. OxygenOS put MidFrame's window at 60 Hz, also without a game behind it and without a recording. So v1.2 shows only half of what it should.
 `Surface.setFrameRate`, with which v1.2 asks for 120 Hz, made no difference, and the guard asked every 0.4 seconds in vain. The system's log says that it overrides the rate of this window.
@@ -389,7 +398,7 @@ the same setting on the same day:
 - While the screen was recorded, the fixed version made 59.13 generated frames per second, and 8 of 60 seconds were under 57.
 - The GPU timer of this phone says 0.00 ms for the engine. That is not a real value, so how much GPU time the engine needs there is not known.
 - The delay goal is still missed there. The game's finished pictures wait 29.8 ms for the virtual display.
-- Without the change in SuperTuxKart the picture stays broken, also with this fix. MidFrame can't set it when it starts the game, because the game takes no options from the app that starts it.
+- With SuperTuxKart set to Vulkan the picture stays broken, also with this fix. The game takes no options from the app that starts it, and MidFrame does not change the files of another app. So its start screen has the steps.
 
 **The iQOO Neo 7 stays as it was.** The same 60 seconds on the same day. SuperTuxKart was already set to OpenGL there:
 
