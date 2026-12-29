@@ -4,12 +4,19 @@ It works without a computer, with the help of the free app [Shizuku](https://git
 
 **The MidFrame app and the town game have not changed and are not in this release.** The app, `midframe-1.0.apk`, is in [v1.0](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.0). The town game with the MidFrame test game, `midframe-town-1.1.apk`, is in [v1.1](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.1).
 
+> **Known problem, found after the release: a mostly black picture on a OnePlus Nord CE4** (Adreno 720, Android 16). SuperTuxKart shows only a small square at the
+> bottom left there. The cause is a graphics driver inside SuperTuxKart 1.5, and it happens without MidFrame too. This version also stays at 60 Hz on that phone and makes only
+> 29 generated frames per second instead of about 60. Other phones with a Snapdragon chip may have the same problems, they were not tested. On the iQOO Neo 7 the picture is right.
+> [What is known, and what helps](https://github.com/sanskar-singh111/MidFrame/blob/main/docs/GAME_WINDOW.md#a-second-phone-black-areas-and-not-from-midframe)
+
 ## Install
 `midframe-game-window-1.2.apk`, for Android 14 or newer, 64-bit ARM, OpenGL ES 3.1 and a 120 Hz screen. It is an app of its own, next to the normal one.
 
 1. Install it, and SuperTuxKart and Shizuku from the Play Store.
 2. Open "MidFrame game window" and follow its steps for the first start of Shizuku. They need Wi-Fi and the developer options.
 3. Tap "Allow MidFrame", then "Play SuperTuxKart".
+
+On a OnePlus phone, first switch on "Disable permission monitoring" in the developer options.
 
 After every restart of the phone Shizuku has to be started again. If you built the game window yourself before, uninstall that build first. The SHA-256 is in the `.sha256` file next to it.
 
@@ -39,7 +46,7 @@ On one phone, an iQOO Neo 7 (Mali-G610 MC6, Android 16), with SuperTuxKart 1.5 o
 - Jumps of the camera are not always seen. Then one torn frame shows for 8 ms.
 - An unexplained GPU hang of earlier test builds has not come back, but that does not prove that it is fixed.
 - The steps for the first start of Shizuku were written for Android and Shizuku 13.6 in English. Names differ between phones.
-- Only one phone was tested.
+- Two phones were tested, and this version works well on only one of them, see the known problem above.
 
 ## Permissions
 The game window asks for one, to talk to Shizuku, and you still have to allow it there. It has no screen capture, no overlay and no accessibility service. The normal app and the town game still ask for none.

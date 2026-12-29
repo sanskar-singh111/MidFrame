@@ -66,12 +66,19 @@ is not changed, and nothing is captured or recorded.
 3. Open "MidFrame game window". It shows the steps for the first start of Shizuku, without a computer.
 4. Tap "Allow MidFrame", then "Play SuperTuxKart".
 
+On a OnePlus phone, first switch on "Disable permission monitoring" in the developer options.
+
+> **Known problem: a mostly black picture on a OnePlus Nord CE4** (Adreno 720). SuperTuxKart shows only a small square at the bottom left there.
+> The cause is a graphics driver inside SuperTuxKart 1.5, and it happens without MidFrame too. v1.2 also stays at 60 Hz on that phone and makes
+> only 29 generated frames per second. Other phones with a Snapdragon chip may have the same problems, they were not tested.
+> [What is known, and what helps](docs/GAME_WINDOW.md#a-second-phone-black-areas-and-not-from-midframe)
+
 **Limits**
 
 - Only light and medium games that run at 60 fps. A heavy one, a 3D shooter demo, got 52.79 generated frames per second played by hand.
 - Offline games only, from a fixed list in the app: SuperTuxKart and the MidFrame test game, which comes with the town game.
 - Shizuku has to be started again after every restart of the phone. It also changes two things on the phone, the app tells which.
-- Android 14 or newer. Tested on one phone only.
+- Android 14 or newer. Tested on two phones, and v1.2 works well on only one of them, the iQOO Neo 7.
 - The HUD is part of the picture here, so in generated frames the last digits of the game's clock are smeared.
 
 All numbers and what did not work: [docs/GAME_WINDOW.md](docs/GAME_WINDOW.md).
