@@ -391,6 +391,21 @@ the same setting on the same day:
 - The delay goal is still missed there. The game's finished pictures wait 29.8 ms for the virtual display.
 - Without the change in SuperTuxKart the picture stays broken, also with this fix. MidFrame can't set it when it starts the game, because the game takes no options from the app that starts it.
 
+**The iQOO Neo 7 stays as it was.** The same 60 seconds on the same day. SuperTuxKart was already set to OpenGL there:
+
+| iQOO Neo 7 | v1.2 | With the fix | With the fix, 5 volume presses and 5 messages |
+|---|---|---|---|
+| Phone's screen at the start | 120 Hz | 120 Hz | 120 Hz |
+| **Generated frames per second**, goal 57 | **58.87** | **58.90** | **58.80** |
+| Slowest second, seconds under 57 | 58, 0 | 57, 0 | 55, 1 |
+| From the game to the screen, alone 39.0 ms | 66.2 ms | 66.1 ms | 66.2 ms |
+| **Added delay**, goal under 25 ms | **26.3 ms, missed by 1.3** | **26.3 ms, missed by 1.3** | **26.3 ms, missed by 1.3** |
+| Gaps longer than one refresh | 4 | 2 | 2 |
+| Skin sensor, at most | 34.7 °C | 31.4 °C | 34.0 °C |
+
+- Pictures with black areas, in one more run with the fix, recorded: **0 of 6505**.
+- The first run of v1.2 was thrown away and repeated: the screenshot showed the story scene of the game and not the race. Somebody had touched the phone while it started.
+
 **What a OnePlus phone needs besides.** In the developer options "Disable permission monitoring" has to be **on**, so the monitoring is off. The phone was
 set like that in all runs, what happens without it was not tried. OxygenOS also shows a warning of its own before it installs an APK, "Risk detection failed" when the phone is offline.
 
