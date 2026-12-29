@@ -5,7 +5,9 @@ Live mode failed because the iQOO Neo 7 keeps its screen at 60 Hz while a 60 fps
 idea is to turn it around: MidFrame is in front, and the game runs on a virtual display behind it.
 
 **From v1.2 on it is an app of its own**, "MidFrame game window", for light and medium offline games. How to install it: [README](../README.md#game-window).
-A helper with the rights of the USB shell makes the virtual display. Shizuku starts it, or a computer for the tests. Measured on one phone. Where it stands:
+A helper with the rights of the USB shell makes the virtual display. Shizuku starts it, or a computer for the tests. The table was measured on an iQOO Neo 7. On a second phone, a OnePlus,
+[SuperTuxKart's picture is broken](#a-second-phone-black-areas-and-not-from-midframe) unless one setting of the game is changed, and v1.2 is
+[stuck at 60 Hz](#the-same-phone-holds-the-window-at-60-hz-fixed-after-v12). Where it stands:
 
 | Step | Result |
 |---|---|
@@ -318,6 +320,79 @@ In 1 of 29 earlier starts the screen fell to 60 Hz 0.6 s after the start and sta
   This was measured just before the last change to the timing, the guard is the same.
 - Nearly every start is below 120 Hz for its first 0.1 to 0.2 seconds, while the phone still switches.
 - Why the old start went wrong is still not known. The focus had stayed with MidFrame in that run.
+
+## A second phone: black areas, and not from MidFrame
+
+A OnePlus Nord CE4 (Snapdragon 7 Gen 3, Adreno 720, Android 16). v1.2, Shizuku, the display and SuperTuxKart all start. But most pictures show only a square
+of about 500x500 pixels at the bottom left, and the rest is black. MidFrame's own log can't see that, it counts pictures that are handed over, not what is in them.
+So [black.py](../android/testgame/black.py) records the phone's screen and counts the pictures of which at least 5% are black.
+
+**The cause is the graphics driver inside SuperTuxKart.** SuperTuxKart 1.5 draws with Vulkan and brings a driver of its own for Adreno, Turnip from Mesa 26.3.1. It does not use the
+driver of the phone. An Adreno GPU draws a picture in squares, and with this driver they all land on top of each other in the place of the first one: the small square
+shows the wheel, the kart and the button from the other corner at once. The game does the same alone, without MidFrame. MidFrame only shows the picture that it gets.
+
+Offline, over USB, 15 to 20 seconds each, recorded:
+
+| | Pictures with black areas |
+|---|---|
+| SuperTuxKart **alone, MidFrame not running** | **111 of 290, 38.3%** |
+| SuperTuxKart behind v1.2 | 287 of 297, 96.6% |
+| The same, once more at the end | 157 of 157 |
+| Test build, nothing changed | 206 of 206 |
+| Test build, normal instead of high GPU priority | 246 of 340, 72.4% |
+| Test build, `glFinish` before `eglSwapBuffers` | 169 of 169, and only 2.73 generated frames per second |
+| Test build, no GPU timer queries | 191 of 191 |
+| **SuperTuxKart set to OpenGL, alone** | **0 of 739** |
+| **SuperTuxKart set to OpenGL, behind v1.2** | **0 of 708** |
+| MidFrame test game behind v1.2 | 0 of 712 |
+| Town game v1.1, MidFrame on | 0 of 744 |
+| App v1.0, a 60 fps video | 0 of 1202 |
+
+- **What failed:** the first guess was that MidFrame shows its picture before all squares are done. Normal priority, `glFinish` and no timer queries were tried one at a time, and
+  none of them is a fix. So nothing of it went into MidFrame.
+- Behind MidFrame it is worse than alone. Why was not looked into.
+- **The fix is one setting of the game:** `render_driver="opengl"` instead of `"vulkan"` in its `config.xml`. Then it uses the driver of the phone. The setting is not in
+  the game's Display and Graphics menus. It was changed over USB, with the game closed, in
+  `/sdcard/Android/data/org.supertuxkart.stk/files/supertuxkart/home/supertuxkart/config-0.10/config.xml`.
+- The first version of the counter left out every area that was black in all pictures, and so said 0% for two broken runs. Now it leaves out only bars at the edges, and all runs were
+  counted again. In a made-up clip with every third picture broken it finds all of them.
+- The first run of the v1.0 app was not valid. The app had crashed because it could not read the test video, and the recording showed the phone's settings.
+
+### The same phone holds the window at 60 Hz: fixed after v1.2
+
+With the right picture there was a second fault. OxygenOS put MidFrame's window at 60 Hz, also without a game behind it and without a recording. So v1.2 shows only half of what it should.
+`Surface.setFrameRate`, with which v1.2 asks for 120 Hz, made no difference, and the guard asked every 0.4 seconds in vain. The system's log says that it overrides the rate of this window.
+Four ways, each started twice:
+
+| | Phone's screen |
+|---|---|
+| As in v1.2 | 60 Hz |
+| Without `Surface.setFrameRate` | 60 Hz |
+| A second, empty window on top, as in the v1.0 player, which does get 120 Hz | 120 Hz |
+| **A preferred display mode for the window**, `preferredDisplayModeId` | **120 Hz** |
+
+The last one is a few lines and Android's own way, so it stays. SuperTuxKart set to OpenGL, 60 seconds each, not recorded, offline, over USB, with swipes. The game alone was measured with
+the same setting on the same day:
+
+| | v1.2 | With the fix |
+|---|---|---|
+| Phone's screen | 60 Hz | **120 Hz** |
+| **Generated frames per second**, goal 57 | **29.17, missed** | **60.40** |
+| Slowest second, seconds under 57 | 28, 60 | 60, 0 |
+| From the game to the screen, alone 31.6 ms | 98.5 ms | 62.7 ms |
+| **Added delay**, goal under 25 ms | **66.9 ms, missed** | **31.1 ms, missed by 6.1** |
+| Gaps longer than one refresh at 120 Hz | all | 0 |
+| Pictures with black areas, in a second run, recorded | 0 of 3424 | 0 of 6257 |
+| Skin sensor, at most | 35.4 °C | 36.7 °C |
+
+- Five more starts of 5 seconds: 120 Hz every time, 60.20 to 60.40 generated frames per second.
+- While the screen was recorded, the fixed version made 59.13 generated frames per second, and 8 of 60 seconds were under 57.
+- The GPU timer of this phone says 0.00 ms for the engine. That is not a real value, so how much GPU time the engine needs there is not known.
+- The delay goal is still missed there. The game's finished pictures wait 29.8 ms for the virtual display.
+- Without the change in SuperTuxKart the picture stays broken, also with this fix. MidFrame can't set it when it starts the game, because the game takes no options from the app that starts it.
+
+**What a OnePlus phone needs besides.** In the developer options "Disable permission monitoring" has to be **on**, so the monitoring is off. The phone was
+set like that in all runs, what happens without it was not tried. OxygenOS also shows a warning of its own before it installs an APK, "Risk detection failed" when the phone is offline.
 
 ## Step 5: without a computer
 
