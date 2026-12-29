@@ -26,7 +26,7 @@ The first start of Shizuku
 
 1. Install Shizuku from the Play Store.
 2. Switch on the developer options: open the phone's settings, look for the build number under "About phone" and tap it seven times. On some phones it has another name or place.
-3. Connect to Wi-Fi. In the developer options switch on "USB debugging" and "Wireless debugging".
+3. Connect to Wi-Fi. In the developer options switch on "USB debugging" and "Wireless debugging". On a OnePlus phone also switch on "Disable permission monitoring".
 4. Open Shizuku and tap "Pairing". Allow its notifications, the code is typed in there.
 5. In the settings tap the words "Wireless debugging", then "Pair device with pairing code". Leave the code on the screen, pull down the notifications and type it into the one from Shizuku.
 6. Go back to Shizuku and tap "Start" under "Start via Wireless debugging". It says "Shizuku is running" at the top.
@@ -40,6 +40,18 @@ Only steps 3 and 6 again, and then 8. Pairing and allowing are needed once.
 If it does not work
 
 Shizuku keeps searching for the pairing service: allow it to run in the background in the phone's battery settings. It does not start: switch "Wireless debugging" off and on again.
+"""
+
+        // The names are those of SuperTuxKart 1.5 in English.
+        const val KART = """
+If the picture of SuperTuxKart is mostly black
+
+The game uses a graphics driver that does not work on your phone. Change it once, in the game's own menu:
+
+1. Open SuperTuxKart by itself, without MidFrame.
+2. In the main menu, not in a race, open Options (the wrench), then "Graphics", then "Custom settings...". If that page is mostly black too: "Graphics" is the third button on the left, "Custom settings..." is a little left of the middle, just below half the height.
+3. Scroll down to "Render Driver", choose "OpenGL" and tap "Apply".
+4. Close the game and start it here again.
 """
     }
 
@@ -71,6 +83,7 @@ Shizuku keeps searching for the pairing service: allow it to run in the backgrou
                 val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)) } catch (e: PackageManager.NameNotFoundException) { continue }
                 games += button("Play $label") { play(name) }
             }
+            if (GameService.GAMES.getValue("stk").substringBefore('/').let { packageManager.getLaunchIntentForPackage(it) } != null) text(KART)
             if (games.isEmpty()) text("None of the games that MidFrame can start is installed.")
             text("\nThe home button pauses the game, the icon of MidFrame or of the game brings it back. To end it, quit it in its own menu.")
             text("\nWhat Shizuku changes on your phone\n\n" +
