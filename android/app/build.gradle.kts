@@ -72,7 +72,7 @@ androidComponents {
     beforeVariants(selector().withBuildType("gamewindow")) { it.minSdk = 34 }  // the hidden parts it uses are not older
     // It has a version of its own, apart from the app.
     onVariants(selector().withBuildType("gamewindow")) { variant ->
-        variant.outputs.forEach { it.versionCode.set(3); it.versionName.set("1.2") }
+        variant.outputs.forEach { it.versionCode.set(4); it.versionName.set("1.2.1") }
     }
 }
 
