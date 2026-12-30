@@ -1,3 +1,5 @@
+**There is a newer version: [v1.2.1](https://github.com/sanskar-singh111/MidFrame/releases/tag/v1.2.1).** It runs at 120 Hz on a OnePlus Nord CE4, where this one stays at 60 Hz.
+
 The game window: a 60 fps game that knows nothing about MidFrame, shown with about 120 fps. MidFrame is in front, and the game runs on a second, invisible screen behind it. The game draws straight into MidFrame, which adds a generated frame between every two, and touches go on to the game. The game is not changed, and nothing is captured or recorded.
 
 It works without a computer, with the help of the free app [Shizuku](https://github.com/RikkaApps/Shizuku). It is for light and medium offline games. Two can be started: **SuperTuxKart** and the MidFrame test game.

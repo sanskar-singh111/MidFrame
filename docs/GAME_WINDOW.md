@@ -415,6 +415,49 @@ the same setting on the same day:
 - Pictures with black areas, in one more run with the fix, recorded: **0 of 6505**.
 - The first run of v1.2 was thrown away and repeated: the screenshot showed the story scene of the game and not the race. Somebody had touched the phone while it started.
 
+**The signed v1.2.1**, 60 seconds on each phone, the same way. The delay on the OnePlus is worse than in the table above:
+
+| | OnePlus Nord CE4 | iQOO Neo 7 |
+|---|---|---|
+| **Generated frames per second**, goal 57 | **58.08** | **58.92** |
+| Slowest second, seconds under 57 | 57, 0 | 54, 1 |
+| The game draws, per second | 117.25 | 60.08 |
+| From arrival in MidFrame to the screen | 58.8 ms | 35.3 ms |
+| **Added delay**, goal under 25 ms | **41.9 ms, missed by 16.9** | **29.2 ms, missed by 4.2** |
+| Pictures with black areas, in a second run, recorded | 0 of 5656 | 0 of 6416 |
+
+- **It is not the APK.** The earlier test build showed the same on that evening, 118.60 and 118.73 pictures per second from the game and 42.2 and 41.7 ms. Before, the game drew 60. The phone had been restarted in between, but it is not proven
+  that this is the reason. Android's own limit of 60 for the game made no difference.
+- 62.73 pictures arrive per second then, and only 60 pairs fit on a screen of 120 Hz. The rest waits in MidFrame.
+- **A virtual display of 60 Hz fixes it on the OnePlus and breaks the iQOO**, so it is not in the app. 60 seconds each, started over USB:
+
+| Virtual display at 60 Hz | OnePlus | iQOO |
+|---|---|---|
+| With the place held at 60 Hz | 60.43 per second, 18.7 ms | 44.82 per second, 29.3 ms |
+| Without it | 60.43 per second, 19.0 ms | 59.10 per second, 45.5 ms |
+
+- While the screen was recorded, the OnePlus made 51.27 generated frames per second, and 54 of 60 seconds were under 57.
+
+**Played by hand on the OnePlus**, with the signed v1.2.1, on battery, offline and started with Shizuku. 512 seconds in all, counted from the first race on, with menus and loading:
+
+| | 471 seconds |
+|---|---|
+| **Generated frames per second**, goal 57 | **56.99, missed by 0.01** |
+| Slowest second, seconds under 57 | 40, 83 |
+| Gaps longer than one refresh, the longest | 98, 439 ms |
+| Phone's screen | 120 Hz all the time |
+| Battery | 64 to 61% |
+| Crashes, GPU errors, hanging apps in the log | 0 |
+
+- The player noticed no black areas, no stutter and no late steering.
+- 135 seconds from the first race on had 57.17 generated frames per second, 235 seconds from the second race on 58.28, and the last 80 seconds 53.25. The more pictures of the game arrive, the fewer generated frames fit: 66.90 per second arrived at the end.
+- The added delay can't be read from such a run, there was no run of the game alone to compare with. The app can't read the skin sensor on this phone.
+- **The game's vsync is not the reason for the 117 pictures.** It was on in every saved copy of the game's settings, before, during and after the slow runs.
+
+**"The helper did not start"** came up on the OnePlus the day after a restart, although Shizuku was running and MidFrame was allowed. The helper asked the Shizuku app for its connection and got none within 5 seconds.
+Shizuku showed the wrong version, 13.0, and no authorized application. The app had been swiped away and opened again before, and OxygenOS had frozen it in the background, but which of them did it is not known. Stopping Shizuku in its own
+menu and starting it again helped.
+
 **What a OnePlus phone needs besides.** In the developer options "Disable permission monitoring" has to be **on**, so the monitoring is off. The phone was
 set like that in all runs, what happens without it was not tried. OxygenOS also shows a warning of its own before it installs an APK, "Risk detection failed" when the phone is offline.
 
